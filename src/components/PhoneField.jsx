@@ -1,5 +1,14 @@
-import { Box, InputAdornment, TextField, Typography } from "@mui/material";
-import { extractUzLocalDigits, formatUzLocalInput } from "../utils/textHelpers";
+import { TextField } from "@mui/material";
+
+function formatPlainDigits(rawValue) {
+  const digits = String(rawValue || "").replace(/\D/g, "").slice(0, 9);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+  if (digits.length <= 7) {
+    return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
+  }
+  return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5, 7)} ${digits.slice(7)}`;
+}
 
 export default function PhoneField({
   label = "Telefon raqami",
@@ -8,19 +17,17 @@ export default function PhoneField({
   error = false,
   helperText = "",
   required = false,
-  placeholder = "",
+  placeholder = "90 123 45 67",
   autoFocus = false,
   sx = {},
   ...rest
 }) {
-  const displayValue = formatUzLocalInput(value);
+  const displayValue = formatPlainDigits(value);
 
   const handleInputChange = (event) => {
-    const inputValue = event.target.value;
-    const formattedLocal = formatUzLocalInput(inputValue);
-
-
-    onChange?.(formattedLocal);
+    const raw = event?.target ? event.target.value : String(event || "");
+    const formatted = formatPlainDigits(raw);
+    onChange?.(formatted);
   };
 
   return (
@@ -38,38 +45,8 @@ export default function PhoneField({
       inputMode="numeric"
       autoComplete="tel-national"
       sx={sx}
-      InputProps={{
-        startAdornment: (
-          <InputAdornment position="start" sx={{ userSelect: "none" }}>
-            <Box
-              sx={{
-                display: "flex",
-                alignItems: "center",
-                gap: 0.75,
-                pr: 1,
-                borderRight: "1px solid #d5e0da",
-              }}
-            >
-              <Typography component="span" sx={{ fontSize: "1.15rem", lineHeight: 1 }}>
-                🇺🇿
-              </Typography>
-              <Typography
-                component="span"
-                sx={{
-                  fontWeight: 700,
-                  color: "#173c2f",
-                  fontSize: "0.95rem",
-                  lineHeight: 1,
-                }}
-              >
-                
-              </Typography>
-            </Box>
-          </InputAdornment>
-        ),
-      }}
       inputProps={{
-        maxLength: 12, // "90 123 45 67" -> 9 ta raqam + 3 ta probel
+        maxLength: 12,
       }}
       {...rest}
     />
