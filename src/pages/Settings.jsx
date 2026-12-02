@@ -1,0 +1,307 @@
+import { useState } from "react";
+import * as XLSX from "xlsx";
+import {
+  Box,
+  Typography,
+  Paper,
+  TextField,
+  Button,
+  Stack,
+  Alert,
+  Divider,
+} from "@mui/material";
+
+import BackupIcon from "@mui/icons-material/Backup";
+import RestoreIcon from "@mui/icons-material/Restore";
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import DeleteIcon from "@mui/icons-material/Delete";
+
+export default function Settings({
+  customers,
+  setCustomers,
+  shopName,
+  setShopName,
+  adminCredentials,
+  setAdminCredentials,
+}) {
+  const [tempShopName, setTempShopName] = useState(shopName);
+  const [savedAlert, setSavedAlert] = useState(false);
+
+  const [newAdminLogin, setNewAdminLogin] = useState(
+    adminCredentials?.login || "admin"
+  );
+  const [newAdminPassword, setNewAdminPassword] = useState(
+    adminCredentials?.password || "admin123"
+  );
+  const [credSaved, setCredSaved] = useState(false);
+  const [credError, setCredError] = useState("");
+
+  const handleSaveShopName = () => {
+    const clean = tempShopName.trim() || "Qora Daftar";
+    setShopName(clean);
+    localStorage.setItem("qora-daftar-shop-name", clean);
+    setSavedAlert(true);
+    setTimeout(() => setSavedAlert(false), 3000);
+  };
+
+  const handleSaveAdminCredentials = () => {
+    const cleanLogin = newAdminLogin.trim();
+    const cleanPass = newAdminPassword.trim();
+
+    if (!cleanLogin || cleanPass.length < 4) {
+      setCredError("Login bo‘sh bo‘lmasligi va parol kamida 4 ta belgi bo‘lishi kerak");
+      return;
+    }
+
+    const updated = {
+      ...adminCredentials,
+      login: cleanLogin,
+      password: cleanPass,
+    };
+    setAdminCredentials(updated);
+    localStorage.setItem("qora-daftar-admin-creds", JSON.stringify(updated));
+    setCredError("");
+    setCredSaved(true);
+    setTimeout(() => setCredSaved(false), 3000);
+  };
+
+  const exportBackup = () => {
+    const backup = {
+      project: shopName,
+      version: 1,
+      createdAt: new Date().toISOString(),
+      customers,
+    };
+
+    const blob = new Blob([JSON.stringify(backup, null, 2)], {
+      type: "application/json",
+    });
+
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `qora-daftar-backup-${new Date()
+      .toISOString()
+      .slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importBackup = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const data = JSON.parse(reader.result);
+        const importedCustomers = Array.isArray(data) ? data : data.customers;
+
+        if (!Array.isArray(importedCustomers)) {
+          throw new Error("Noto‘g‘ri fayl");
+        }
+
+        if (
+          window.confirm(
+            "Hozirgi barcha ma'lumotlar zaxira fayl bilan almashtiriladi. Davom etasizmi?"
+          )
+        ) {
+          setCustomers(importedCustomers);
+          alert("Ma'lumotlar muvaffaqiyatli tiklandi!");
+        }
+      } catch {
+        alert("Fayl noto‘g‘ri yoki buzilgan!");
+      }
+      event.target.value = "";
+    };
+    reader.readAsText(file);
+  };
+
+  const exportExcel = () => {
+    const rows = customers.map((c, index) => ({
+      "T/r": index + 1,
+      "Qarzdor ismi": c.name,
+      "Telefon raqami": c.phone,
+      "Qolgan qarz (so‘m)": Number(c.debt || 0),
+    }));
+
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(workbook, sheet, "Qarzdorlar");
+    XLSX.writeFile(
+      workbook,
+      `qora-daftar-${new Date().toISOString().slice(0, 10)}.xlsx`
+    );
+  };
+
+  const handleClearAll = () => {
+    if (
+      window.confirm(
+        "DIQQAT! Barcha qarzdorlar va qarz tarixi butunlay o‘chiriladi. Rostdan ham tozalaysizmi?"
+      )
+    ) {
+      setCustomers([]);
+      localStorage.removeItem("qora-daftar-customers");
+      alert("Barcha ma'lumotlar tozalandi.");
+    }
+  };
+
+  return (
+    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 720 }}>
+      <Typography variant="h4" fontWeight={800} color="#173c2f" sx={{ mb: 0.5 }}>
+        Sozlamalar
+      </Typography>
+      <Typography color="text.secondary" sx={{ mb: 3 }}>
+        Admin xavfsizligi, do‘kon ma’lumotlari va zaxira nusxalar
+      </Typography>
+
+      {/* Admin login va paroli */}
+      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
+        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+          Admin kirish paroli (Xavfsizlik)
+        </Typography>
+
+        <Stack spacing={2}>
+          <TextField
+            fullWidth
+            label="Admin login"
+            value={newAdminLogin}
+            onChange={(e) => setNewAdminLogin(e.target.value)}
+          />
+          <TextField
+            fullWidth
+            type="password"
+            label="Admin parol"
+            value={newAdminPassword}
+            onChange={(e) => setNewAdminPassword(e.target.value)}
+          />
+          <Button
+            variant="contained"
+            onClick={handleSaveAdminCredentials}
+            sx={{
+              alignSelf: "flex-start",
+              bgcolor: "#173c2f",
+              px: 3,
+              borderRadius: 2.5,
+              fontWeight: 700,
+            }}
+          >
+            Login va parolni saqlash
+          </Button>
+        </Stack>
+
+        {credError && (
+          <Alert severity="error" sx={{ mt: 2 }}>
+            {credError}
+          </Alert>
+        )}
+        {credSaved && (
+          <Alert severity="success" sx={{ mt: 2 }}>
+            Yangi admin login va paroli saqlandi!
+          </Alert>
+        )}
+      </Paper>
+
+      {/* Do'kon nomi */}
+      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
+        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+          Do‘kon nomi
+        </Typography>
+
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+          <TextField
+            fullWidth
+            label="Sarlavha"
+            value={tempShopName}
+            onChange={(e) => setTempShopName(e.target.value)}
+          />
+          <Button
+            variant="contained"
+            onClick={handleSaveShopName}
+            sx={{
+              bgcolor: "#1e5b3d",
+              px: 3,
+              borderRadius: 2.5,
+              fontWeight: 700,
+              "&:hover": { bgcolor: "#17462f" },
+            }}
+          >
+            Saqlash
+          </Button>
+        </Stack>
+
+        {savedAlert && (
+          <Alert severity="success" sx={{ mt: 2 }}>
+            Do‘kon nomi saqlandi!
+          </Alert>
+        )}
+      </Paper>
+
+      {/* Ma'lumotlar eksporti va zaxira */}
+      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
+        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 1 }}>
+          Zaxira nusxa va Excel
+        </Typography>
+        <Typography color="text.secondary" sx={{ mb: 2 }}>
+          Ma’lumotlaringizni kompyuteringizga yuklab oling yoki zaxiradan
+          qayta tiklang.
+        </Typography>
+
+        <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+          <Button
+            variant="outlined"
+            startIcon={<BackupIcon />}
+            onClick={exportBackup}
+            sx={{ borderColor: "#1e5b3d", color: "#1e5b3d", borderRadius: 2.5 }}
+          >
+            JSON zaxira olish
+          </Button>
+
+          <Button
+            component="label"
+            variant="outlined"
+            startIcon={<RestoreIcon />}
+            sx={{ borderColor: "#1e5b3d", color: "#1e5b3d", borderRadius: 2.5 }}
+          >
+            JSON zaxiradan tiklash
+            <input
+              hidden
+              type="file"
+              accept=".json,application/json"
+              onChange={importBackup}
+            />
+          </Button>
+
+          <Button
+            variant="outlined"
+            startIcon={<FileDownloadIcon />}
+            onClick={exportExcel}
+            sx={{ borderColor: "#1e5b3d", color: "#1e5b3d", borderRadius: 2.5 }}
+          >
+            Excel yuklab olish
+          </Button>
+        </Stack>
+      </Paper>
+
+      {/* Xavfli hudud */}
+      <Paper elevation={0} sx={{ p: 3, borderRadius: 4 }}>
+        <Typography variant="h6" fontWeight={800} color="#c62828" sx={{ mb: 1 }}>
+          Ma’lumotlarni tozalash
+        </Typography>
+        <Typography color="text.secondary" sx={{ mb: 2 }}>
+          Ro‘yxatni noldan boshlash uchun barcha qarzdorlarni o‘chirish.
+        </Typography>
+        <Divider sx={{ mb: 2 }} />
+        <Button
+          variant="outlined"
+          color="error"
+          startIcon={<DeleteIcon />}
+          onClick={handleClearAll}
+          sx={{ borderRadius: 2.5, fontWeight: 700 }}
+        >
+          Barcha ma’lumotlarni o‘chirish
+        </Button>
+      </Paper>
+    </Box>
+  );
+}
