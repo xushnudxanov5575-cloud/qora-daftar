@@ -1,76 +1,72 @@
-const cyrillicToLatinMap = {
-  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j",
-  з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o",
-  п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "x", ц: "ts",
-  ч: "ch", ш: "sh", щ: "shch", ъ: "", ы: "i", ь: "", э: "e", ю: "yu",
-  я: "ya",
-  ў: "o", ғ: "g", қ: "q", ҳ: "h",
-};
-
-export function normalizeText(text = "") {
-  const lower = String(text)
+export function normalizeText(value = "") {
+  return String(value || "")
+    .trim()
     .toLowerCase()
-    .replace(/[’ʻ`']/g, "")
-    .trim();
-
-  let converted = "";
-  for (const ch of lower) {
-    converted +=
-      cyrillicToLatinMap[ch] !== undefined ? cyrillicToLatinMap[ch] : ch;
-  }
-
-  return converted.replace(/\s+/g, " ").trim();
+    .replace(/\s+/g, " ");
 }
 
-export function onlyDigits(phone = "") {
-  return String(phone).replace(/\D/g, "");
-}
-
-export function extractUzLocalDigits(phone = "") {
-  const digits = onlyDigits(phone);
-  if (digits.startsWith("998") && digits.length >= 12) {
+export function extractUzLocalDigits(value = "") {
+  const digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("998") && digits.length > 9) {
     return digits.slice(3, 12);
   }
-  if (digits.length > 9) {
-    return digits.slice(-9);
+  return digits.slice(0, 9);
+}
+
+export function formatUzLocalInput(value = "") {
+  const digits = extractUzLocalDigits(value);
+  if (digits.length <= 2) return digits;
+  if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
+  if (digits.length <= 7) {
+    return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
   }
-  return digits;
+  return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5, 7)} ${digits.slice(7)}`;
 }
 
-export function formatUzLocalInput(rawValue = "") {
-  const local = extractUzLocalDigits(rawValue);
-  if (!local) return "";
+export const formatUzPhoneInput = formatUzLocalInput;
 
-  const p1 = local.slice(0, 2);
-  const p2 = local.slice(2, 5);
-  const p3 = local.slice(5, 7);
-  const p4 = local.slice(7, 9);
-
-  return [p1, p2, p3, p4].filter(Boolean).join(" ");
+export function isValidUzPhone(value = "") {
+  return extractUzLocalDigits(value).length === 9;
 }
 
-export function formatUzPhoneInput(rawValue = "") {
-  const formattedLocal = formatUzLocalInput(rawValue);
-  if (!formattedLocal) return "";
-  return `+998 ${formattedLocal}`;
-}
-
-export function isValidUzPhone(phone = "") {
-  return extractUzLocalDigits(phone).length === 9;
-}
-
-// Parolni saqlash uchun yengil kodlash (btoa)
 export function encodeSecret(secret = "") {
+  const raw = String(secret ?? "");
   try {
-    return btoa(unescape(encodeURIComponent(String(secret).trim())));
+    const bytes = new TextEncoder().encode(raw);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 1) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
   } catch {
-    return String(secret).trim();
+    return raw;
   }
 }
 
-export function verifySecret(inputSecret = "", storedValue = "") {
-  const cleanInput = String(inputSecret).trim();
-  if (!storedValue) return true;
-  if (storedValue === cleanInput) return true;
-  return storedValue === encodeSecret(cleanInput);
+export function decodeSecret(encoded = "") {
+  const raw = String(encoded ?? "");
+  if (!raw) return "";
+  try {
+    const binary = atob(raw);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new TextDecoder().decode(bytes);
+  } catch {
+    return raw;
+  }
+}
+
+export function verifySecret(inputSecret = "", storedSecret = "") {
+  const plainInput = String(inputSecret ?? "").trim();
+  const stored = String(storedSecret ?? "").trim();
+  if (!plainInput || !stored) return false;
+
+  const encodedInput = encodeSecret(plainInput);
+  return (
+    stored === encodedInput ||
+    stored === plainInput ||
+    decodeSecret(stored) === plainInput
+  );
 }
