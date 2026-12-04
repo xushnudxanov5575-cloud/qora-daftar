@@ -506,7 +506,19 @@ export default function Dashboard({
           placeholder="Ism yoki telefon raqami bo‘yicha qidirish..."
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          sx={{ mb: 2 }}
+          sx={{
+            mb: 2,
+            "& .MuiInputBase-root": {
+              minHeight: { xs: 56, sm: 58, md: 60 },
+              borderRadius: 3,
+            },
+            "& .MuiInputBase-input": {
+              px: 1,
+              py: { xs: 1.6, sm: 1.8 },
+              fontSize: { xs: "0.95rem", sm: "1rem" },
+              fontWeight: 500,
+            },
+          }}
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
