@@ -1,57 +1,57 @@
 import { createTheme } from "@mui/material/styles";
 
-const appTheme = createTheme({
-  palette: {
-    mode: "light",
-    primary: {
-      main: "#173c2f",
-      light: "#2f7255",
-      dark: "#0f2920",
+const theme = createTheme({
+  breakpoints: {
+    values: {
+      xs: 0,
+      sm: 600,
+      md: 900,
+      lg: 1200,
+      xl: 1536,
     },
-    secondary: {
-      main: "#b45309",
-      light: "#d97706",
-      dark: "#92400e",
-    },
-    background: {
-      default: "#f4f7f5",
-      paper: "#ffffff",
-    },
-  },
-  shape: {
-    borderRadius: 12,
   },
   typography: {
-    fontFamily: "'Inter', 'Roboto', 'Helvetica', 'Arial', sans-serif",
+    fontFamily: '"Inter", "Roboto", "Arial", sans-serif',
     h4: {
-      fontWeight: 800,
-      letterSpacing: "-0.02em",
+      fontSize: "1.75rem",
+      "@media (max-width:599.98px)": {
+        fontSize: "1.35rem",
+      },
+    },
+    h5: {
+      fontSize: "1.35rem",
+      "@media (max-width:599.98px)": {
+        fontSize: "1.1rem",
+      },
     },
     h6: {
-      fontWeight: 700,
+      fontSize: "1.1rem",
+      "@media (max-width:599.98px)": {
+        fontSize: "0.98rem",
+      },
     },
   },
   components: {
-    MuiPaper: {
+    MuiContainer: {
       styleOverrides: {
         root: {
-          border: "1px solid #e4ece8",
+          paddingLeft: 12,
+          paddingRight: 12,
+          "@media (min-width:600px)": {
+            paddingLeft: 24,
+            paddingRight: 24,
+          },
         },
       },
     },
-    MuiButton: {
+    MuiPaper: {
       styleOverrides: {
         root: {
-          textTransform: "none",
-          fontWeight: 700,
-          boxShadow: "none",
-          "&:hover": {
-            boxShadow: "none",
-          },
+          minWidth: 0,
         },
       },
     },
   },
 });
 
-export default appTheme;
+export default theme;

@@ -1,0 +1,138 @@
+/* Asosiy moslashuvchanlik va gorizontal scrollni oldini olish */
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Katta ekranlar (Desktop: >= 900px) */
+@media screen and (min-width: 900px) {
+  .qd-page-container {
+    padding: 24px 32px;
+  }
+
+  .qd-toolbar {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+
+  .qd-grid-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+}
+
+/* O'rta ekranlar (Tablet: 600px - 899px) */
+@media screen and (max-width: 899.98px) {
+  .qd-page-container {
+    padding: 18px 20px;
+  }
+
+  .qd-grid-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+/* Mobil telefonlar (Mobile: <= 599.98px) */
+@media screen and (max-width: 599.98px) {
+  body {
+    font-size: 14px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .qd-page-container {
+    padding: 12px 12px 28px;
+  }
+
+  .qd-toolbar {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .qd-toolbar > button,
+  .qd-toolbar > .MuiButton-root,
+  .qd-toolbar > .MuiFormControl-root {
+    width: 100%;
+  }
+
+  .qd-grid-cards {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  /* Jadvallar mobil ekranda o'qilishi va surilishi oson bo'lishi uchun */
+  .MuiTableContainer-root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .MuiTableCell-root {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  /* Modallar va dialoglar telefonda yon chetlarga yopishib qolmasligi uchun */
+  .MuiDialog-paper {
+    margin: 12px;
+    width: calc(100% - 24px);
+    max-width: calc(100% - 24px);
+    border-radius: 16px;
+  }
+
+  /* Tugmalar va chip elementlar ixcham va qulay bosiladigan bo'lishi uchun */
+  .MuiButton-root {
+    min-height: 40px;
+    font-size: 0.85rem;
+  }
+
+  .MuiChip-root {
+    max-width: 100%;
+  }
+
+  .MuiChip-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* Juda kichik telefon ekranlari (<= 380px) */
+@media screen and (max-width: 380px) {
+  .qd-page-container {
+    padding: 10px 8px 24px;
+  }
+
+  .MuiTypography-h4 {
+    font-size: 1.35rem;
+  }
+
+  .MuiTypography-h5 {
+    font-size: 1.15rem;
+  }
+}
