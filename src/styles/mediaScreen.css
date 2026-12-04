@@ -61,6 +61,28 @@ canvas {
     -webkit-text-size-adjust: 100%;
   }
 
+  #root,
+  main {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .MuiStack-root {
+    max-width: 100%;
+  }
+
+  .MuiDialogActions-root {
+    flex-wrap: wrap;
+  }
+
+  .MuiDialogActions-root > .MuiButton-root {
+    flex: 1 1 auto;
+  }
+
+  .MuiPaper-root {
+    max-width: 100%;
+  }
+
   .qd-page-container {
     padding: 12px 12px 28px;
   }

@@ -41,8 +41,9 @@ export default function Sidebar({
   return (
     <Box
       sx={{
-        width: { xs: 220, md: 255 },
-        flexShrink: 0,
+        width: "100%",
+        height: "100%",
+        minHeight: "100vh",
         bgcolor: "#173c2f",
         color: "white",
         display: "flex",

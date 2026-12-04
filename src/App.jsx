@@ -5,6 +5,7 @@ import { ThemeProvider, CssBaseline, Snackbar, Alert } from "@mui/material";
 import appTheme from "./theme";
 import EntryGate from "./pages/EntryGate";
 import Sidebar from "./components/Sidebar";
+import ResponsiveLayout from "./components/ResponsiveLayout";
 import Dashboard from "./pages/Dashboard";
 import Customers from "./pages/Customers";
 import Profiles from "./pages/Profiles";
@@ -440,22 +441,18 @@ function App() {
     <ThemeProvider theme={appTheme}>
       <CssBaseline />
       <BrowserRouter>
-        <div style={{ display: "flex", minHeight: "100vh" }}>
-          <Sidebar
-            customers={customers}
-            shopName={shopName}
-            authUser={authUser}
-            onSwitchRole={() => setAuthUser(null)}
-          />
-
-          <main
-            style={{
-              flex: 1,
-              minWidth: 0,
-              background: "#f4f7f5",
-            }}
-          >
-            {isAdmin ? (
+        <ResponsiveLayout
+          title={shopName}
+          sidebarContent={
+            <Sidebar
+              customers={customers}
+              shopName={shopName}
+              authUser={authUser}
+              onSwitchRole={() => setAuthUser(null)}
+            />
+          }
+        >
+          {isAdmin ? (
               <Routes>
                 <Route
                   path="/"
@@ -525,7 +522,7 @@ function App() {
 
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-            ) : (
+          ) : (
               <Routes>
                 <Route
                   path="/portal"
@@ -542,9 +539,8 @@ function App() {
                 />
                 <Route path="*" element={<Navigate to="/portal" replace />} />
               </Routes>
-            )}
-          </main>
-        </div>
+          )}
+        </ResponsiveLayout>
       </BrowserRouter>
       {renderToast()}
     </ThemeProvider>
