@@ -205,11 +205,6 @@ function App() {
     }
   });
 
-  // Har safar mijoz akkauntlari o'zgarganda admin ro'yxati bilan avtomatik sinxronlash
-  useEffect(() => {
-    setCustomers((prev) => mergeAccountsIntoCustomers(prev, customerAccounts));
-  }, [customerAccounts]);
-
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -291,10 +286,15 @@ function App() {
   const handleUpdateCustomerAccount = (updatedAccount) => {
     const formattedPhone =
       formatUzPhoneInput(updatedAccount.phone) || updatedAccount.phone;
+    const cleanPassword = String(updatedAccount.password || "").trim();
     const normalizedAccount = {
       ...updatedAccount,
       phone: formattedPhone,
+      passwordHash: cleanPassword
+        ? encodeSecret(cleanPassword)
+        : updatedAccount.passwordHash,
     };
+    delete normalizedAccount.password;
 
     const previousAccount = customerAccounts.find(
       (acc) => acc.id === normalizedAccount.id

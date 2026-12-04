@@ -15,6 +15,7 @@ import BackupIcon from "@mui/icons-material/Backup";
 import RestoreIcon from "@mui/icons-material/Restore";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import DeleteIcon from "@mui/icons-material/Delete";
+import { encodeSecret } from "../utils/textHelpers";
 
 export default function Settings({
   customers,
@@ -31,7 +32,7 @@ export default function Settings({
     adminCredentials?.login || "admin"
   );
   const [newAdminPassword, setNewAdminPassword] = useState(
-    adminCredentials?.password || "admin123"
+    ""
   );
   const [credSaved, setCredSaved] = useState(false);
   const [credError, setCredError] = useState("");
@@ -56,8 +57,9 @@ export default function Settings({
     const updated = {
       ...adminCredentials,
       login: cleanLogin,
-      password: cleanPass,
+      passwordHash: encodeSecret(cleanPass),
     };
+    delete updated.password;
     setAdminCredentials(updated);
     localStorage.setItem("qora-daftar-admin-creds", JSON.stringify(updated));
     setCredError("");

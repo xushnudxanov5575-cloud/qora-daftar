@@ -37,7 +37,7 @@ export default function CustomerPortal({
   const [editName, setEditName] = useState(authUser?.name || "");
   const [editPhone, setEditPhone] = useState(authUser?.phone || "");
   const [editAddress, setEditAddress] = useState(authUser?.address || "");
-  const [editPassword, setEditPassword] = useState(authUser?.password || "");
+  const [editPassword, setEditPassword] = useState("");
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState("");
 

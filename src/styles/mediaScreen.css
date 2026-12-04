@@ -142,6 +142,18 @@ canvas {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+
+  .MuiPaper-root {
+    border-radius: 16px;
+  }
+
+  .MuiTable-root {
+    min-width: 680px;
+  }
+
+  .MuiStack-root > .MuiButton-root {
+    min-height: 44px;
+  }
 }
 
 /* Juda kichik telefon ekranlari (<= 380px) */

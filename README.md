@@ -1,16 +1,25 @@
-# React + Vite
+# Qora Daftar
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Mijozlar, qarzlar, to‘lovlar va mijoz shaxsiy kabinetini boshqarish uchun React + Vite ilovasi.
 
-Currently, two official plugins are available:
+## Ishga tushirish
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```bash
+npm install
+npm run dev
+```
 
-## React Compiler
+## Tekshirish
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm run lint
+npm run build
+```
 
-## Expanding the Oxlint configuration
+## Asosiy imkoniyatlar
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+- Mijozlar va qarzdorlar ro‘yxatini boshqarish
+- Qarz va to‘lov tarixini yuritish
+- Mijoz shaxsiy kabineti va chat
+- JSON zaxira va Excel eksport
+- Mobil, planshet va desktop uchun moslashuvchan interfeys
