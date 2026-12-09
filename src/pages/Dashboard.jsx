@@ -34,6 +34,11 @@ import RestoreIcon from "@mui/icons-material/Restore";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import {
+  formatUzPhoneInput,
+  hasDuplicateUzPhone,
+  normalizeUzPhoneDigits,
+} from "../utils/textHelpers";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -89,22 +94,20 @@ export default function Dashboard({
   // Yangi qarzdorni saqlash
   const handleAddCustomer = () => {
     const cleanName = name.trim();
-    const cleanPhone = phone.trim();
+    const phoneDigits = normalizeUzPhoneDigits(phone);
+    const cleanPhone = formatUzPhoneInput(phone);
 
     if (!cleanName) {
       setError("Mijoz ismini kiriting");
       return;
     }
 
-    if (!cleanPhone) {
-      setError("Telefon raqamini kiriting");
+    if (!phoneDigits) {
+      setError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
       return;
     }
 
-    const duplicate = customers.some(
-      (customer) =>
-        customer.phone.replace(/\s/g, "") === cleanPhone.replace(/\s/g, "")
-    );
+    const duplicate = hasDuplicateUzPhone(customers, phone);
 
     if (duplicate) {
       setError("Bu telefon raqami oldin ro‘yxatga olingan");
@@ -186,22 +189,21 @@ export default function Dashboard({
     if (!editingCustomer) return;
 
     const cleanName = editName.trim();
-    const cleanPhone = editPhone.trim();
-
     if (!cleanName) {
       setEditError("Mijoz ismini kiriting");
       return;
     }
 
-    if (!cleanPhone) {
-      setEditError("Telefon raqamini kiriting");
+    const phoneDigits = normalizeUzPhoneDigits(editPhone);
+    if (!phoneDigits) {
+      setEditError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
       return;
     }
 
-    const duplicate = customers.some(
-      (customer) =>
-        customer.id !== editingCustomer.id &&
-        customer.phone.replace(/\s/g, "") === cleanPhone.replace(/\s/g, "")
+    const duplicate = hasDuplicateUzPhone(
+      customers,
+      editPhone,
+      editingCustomer.id
     );
 
     if (duplicate) {
@@ -211,7 +213,7 @@ export default function Dashboard({
 
     editCustomer(editingCustomer.id, {
       name: cleanName,
-      phone: cleanPhone,
+      phone: formatUzPhoneInput(editPhone),
     });
 
     setEditingCustomer(null);

@@ -11,14 +11,10 @@ npm run dev
 
 ## Qurilmalar orasida sinxronlash
 
-Bir xil Supabase loyihasi ulangan qurilmalar ma’lumotlarni avtomatik sinxronlaydi.
-Birinchi marta quyidagi SQL skriptini Supabase `SQL Editor` bo‘limida bajaring:
-
-```text
-supabase/app-state.sql
-```
-
-Skript `app_state` jadvali va real-vaqt sinxronlash uchun kerakli ruxsatlarni yaratadi.
+Qurilmalararo sinxronlash hozircha sozlanmagan. Ilovaning hozirgi kirish va
+ma’lumot saqlash mexanizmi brauzer xotirasidan foydalanadi. Bulutli saqlashni
+yoqishdan oldin backend autentifikatsiyasi va foydalanuvchi ruxsatlarini
+xavfsiz sozlash talab qilinadi.
 
 ## Tekshirish
 

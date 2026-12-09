@@ -30,6 +30,11 @@ import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
+import {
+  formatUzPhoneInput,
+  hasDuplicateUzPhone,
+  normalizeUzPhoneDigits,
+} from "../utils/textHelpers";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -82,20 +87,19 @@ export default function Customers({
 
   const handleAddCustomer = () => {
     const cleanName = name.trim();
-    const cleanPhone = phone.trim();
+    const phoneDigits = normalizeUzPhoneDigits(phone);
+    const cleanPhone = formatUzPhoneInput(phone);
 
     if (!cleanName) {
       setError("Mijoz ismini kiriting");
       return;
     }
-    if (!cleanPhone) {
-      setError("Telefon raqamini kiriting");
+    if (!phoneDigits) {
+      setError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
       return;
     }
 
-    const duplicate = customers.some(
-      (c) => c.phone.replace(/\s/g, "") === cleanPhone.replace(/\s/g, "")
-    );
+    const duplicate = hasDuplicateUzPhone(customers, phone);
     if (duplicate) {
       setError("Bu telefon raqami oldin ro‘yxatga olingan");
       return;
@@ -146,10 +150,25 @@ export default function Customers({
   const handleSaveEdit = () => {
     if (!editingCustomer) return;
     const cleanName = editName.trim();
-    const cleanPhone = editPhone.trim();
+    const phoneDigits = normalizeUzPhoneDigits(editPhone);
+    const cleanPhone = formatUzPhoneInput(editPhone);
 
-    if (!cleanName || !cleanPhone) {
-      setEditError("Ism va telefon raqamini to‘liq kiriting");
+    if (!cleanName) {
+      setEditError("Mijoz ismini kiriting");
+      return;
+    }
+    if (!phoneDigits) {
+      setEditError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
+      return;
+    }
+
+    const duplicate = hasDuplicateUzPhone(
+      customers,
+      editPhone,
+      editingCustomer.id
+    );
+    if (duplicate) {
+      setEditError("Bu telefon raqami boshqa mijozda mavjud");
       return;
     }
 

@@ -133,13 +133,17 @@ export default function CustomerPortal({
       return;
     }
 
-    onUpdateCustomerAccount({
+    const saved = onUpdateCustomerAccount({
       ...authUser,
       name: cleanName,
       phone: cleanPhone,
       address: editAddress.trim(),
       password: cleanPass,
     });
+    if (saved === false) {
+      setProfileError("Telefon raqami boshqa akkauntda ishlatilgan");
+      return;
+    }
 
     setProfileError("");
     setProfileSaved(true);

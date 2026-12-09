@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider, CssBaseline, Snackbar, Alert } from "@mui/material";
 
@@ -17,6 +17,8 @@ import {
   encodeSecret,
   extractUzLocalDigits,
   formatUzPhoneInput,
+  hasDuplicateUzPhone,
+  normalizeUzPhoneDigits,
 } from "./utils/textHelpers";
 import {
   loadCloudState,
@@ -172,7 +174,29 @@ function App() {
     }
   }, [customerAccounts]);
 
-  const [authUser, setAuthUser] = useState(null);
+  const [authUser, setAuthUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("qora-daftar-auth-user");
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      if (authUser) {
+        localStorage.setItem(
+          "qora-daftar-auth-user",
+          JSON.stringify(authUser)
+        );
+      } else {
+        localStorage.removeItem("qora-daftar-auth-user");
+      }
+    } catch (error) {
+      console.error("Kirish sessiyasini saqlashda xatolik:", error);
+    }
+  }, [authUser]);
 
   const [toast, setToast] = useState({
     open: false,
@@ -246,6 +270,7 @@ function App() {
   }, [messages]);
 
   const [cloudReady, setCloudReady] = useState(false);
+  const applyingCloudUpdate = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -255,6 +280,7 @@ function App() {
         const payload = await loadCloudState();
         if (cancelled || !payload) return;
 
+        applyingCloudUpdate.current = true;
         if (payload.shopName) setShopName(String(payload.shopName));
         if (payload.adminCredentials) {
           setAdminCredentials(payload.adminCredentials);
@@ -276,7 +302,12 @@ function App() {
       } catch (error) {
         console.error("Bulut ma’lumotlarini yuklashda xatolik:", error);
       } finally {
-        if (!cancelled) setCloudReady(true);
+        if (!cancelled) {
+          setCloudReady(true);
+          window.setTimeout(() => {
+            applyingCloudUpdate.current = false;
+          }, 1000);
+        }
       }
     };
 
@@ -287,7 +318,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!cloudReady) return;
+    if (!cloudReady || applyingCloudUpdate.current) return;
 
     const timer = window.setTimeout(() => {
       saveCloudState({
@@ -316,6 +347,7 @@ function App() {
     const unsubscribe = subscribeCloudState((payload) => {
       if (!payload || typeof payload !== "object") return;
 
+      applyingCloudUpdate.current = true;
       if (payload.shopName) setShopName(String(payload.shopName));
       if (payload.adminCredentials) {
         setAdminCredentials(payload.adminCredentials);
@@ -334,6 +366,10 @@ function App() {
           mergeAccountsIntoCustomers(payload.customers, accounts)
         );
       }
+
+      window.setTimeout(() => {
+        applyingCloudUpdate.current = false;
+      }, 1000);
     });
 
     return unsubscribe;
@@ -385,6 +421,34 @@ function App() {
   const handleUpdateCustomerAccount = (updatedAccount) => {
     const formattedPhone =
       formatUzPhoneInput(updatedAccount.phone) || updatedAccount.phone;
+    const newPhoneDigits = normalizeUzPhoneDigits(updatedAccount.phone);
+    if (!newPhoneDigits) {
+      notify("Telefon raqamini to‘liq kiriting (9 ta raqam)", "error");
+      return false;
+    }
+
+    const previousAccount = customerAccounts.find(
+      (acc) => acc.id === updatedAccount.id
+    );
+    const oldLocal = normalizeUzPhoneDigits(previousAccount?.phone || "");
+    const matchingCustomer = customers.find(
+      (customer) =>
+        (oldLocal &&
+          normalizeUzPhoneDigits(customer.phone) === oldLocal) ||
+        String(customer.id) === String(updatedAccount.id)
+    );
+    if (
+      hasDuplicateUzPhone(customers, formattedPhone, matchingCustomer?.id) ||
+      customerAccounts.some(
+        (account) =>
+          String(account.id) !== String(updatedAccount.id) &&
+          normalizeUzPhoneDigits(account.phone) === newPhoneDigits
+      )
+    ) {
+      notify("Bu telefon raqami boshqa akkauntda ishlatilgan", "error");
+      return false;
+    }
+
     const cleanPassword = String(updatedAccount.password || "").trim();
     const normalizedAccount = {
       ...updatedAccount,
@@ -395,11 +459,7 @@ function App() {
     };
     delete normalizedAccount.password;
 
-    const previousAccount = customerAccounts.find(
-      (acc) => acc.id === normalizedAccount.id
-    );
-    const oldLocal = extractUzLocalDigits(previousAccount?.phone || "");
-    const newLocal = extractUzLocalDigits(formattedPhone);
+    const newLocal = newPhoneDigits;
 
     setCustomerAccounts((prev) =>
       prev.map((acc) =>
@@ -423,9 +483,20 @@ function App() {
 
     setAuthUser(normalizedAccount);
     notify("Profil ma’lumotlari saqlandi");
+    return true;
   };
 
   const addCustomer = (customerData) => {
+    const phoneDigits = normalizeUzPhoneDigits(customerData.phone);
+    if (!phoneDigits) {
+      notify("Telefon raqamini to‘liq kiriting (9 ta raqam)", "error");
+      return false;
+    }
+    if (hasDuplicateUzPhone(customers, customerData.phone)) {
+      notify("Bu telefon raqami oldin ro‘yxatga olingan", "error");
+      return false;
+    }
+
     const newCustomer = {
       id: Date.now(),
       name: customerData.name,
@@ -435,9 +506,20 @@ function App() {
     };
     setCustomers((previous) => [newCustomer, ...previous]);
     notify(`Yangi qarzdor qo‘shildi: ${newCustomer.name}`);
+    return true;
   };
 
   const editCustomer = (customerId, updatedData) => {
+    const phoneDigits = normalizeUzPhoneDigits(updatedData.phone);
+    if (!phoneDigits) {
+      notify("Telefon raqamini to‘liq kiriting (9 ta raqam)", "error");
+      return false;
+    }
+    if (hasDuplicateUzPhone(customers, updatedData.phone, customerId)) {
+      notify("Bu telefon raqami boshqa mijozda mavjud", "error");
+      return false;
+    }
+
     setCustomers((previous) =>
       previous.map((customer) =>
         customer.id === customerId
@@ -450,6 +532,7 @@ function App() {
       )
     );
     notify("Qarzdor ma’lumotlari yangilandi");
+    return true;
   };
 
   const deleteCustomer = (customerId) => {

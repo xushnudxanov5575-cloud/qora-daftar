@@ -13,6 +13,27 @@ export function extractUzLocalDigits(value = "") {
   return digits.slice(0, 9);
 }
 
+export function normalizeUzPhoneDigits(value = "") {
+  const digits = String(value || "").replace(/\D/g, "");
+
+  if (digits.startsWith("998")) {
+    return digits.length === 12 ? digits.slice(3) : "";
+  }
+
+  return digits.length === 9 ? digits : "";
+}
+
+export function hasDuplicateUzPhone(customers = [], phone = "", excludedId) {
+  const phoneDigits = normalizeUzPhoneDigits(phone);
+  if (!phoneDigits) return false;
+
+  return customers.some(
+    (customer) =>
+      String(customer.id) !== String(excludedId) &&
+      normalizeUzPhoneDigits(customer.phone) === phoneDigits
+  );
+}
+
 export function formatUzLocalInput(value = "") {
   const digits = extractUzLocalDigits(value);
   if (digits.length <= 2) return digits;
@@ -26,7 +47,7 @@ export function formatUzLocalInput(value = "") {
 export const formatUzPhoneInput = formatUzLocalInput;
 
 export function isValidUzPhone(value = "") {
-  return extractUzLocalDigits(value).length === 9;
+  return Boolean(normalizeUzPhoneDigits(value));
 }
 
 export function encodeSecret(secret = "") {
