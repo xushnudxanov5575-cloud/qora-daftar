@@ -44,6 +44,7 @@ export default function Dashboard({
   addCustomer,
   editCustomer,
   deleteCustomer,
+  onRestoreBackup,
 }) {
   const navigate = useNavigate();
 
@@ -291,9 +292,19 @@ export default function Dashboard({
   const exportBackup = () => {
     const backup = {
       project: "Qora Daftar",
-      version: 1,
+      version: 2,
       createdAt: new Date().toISOString(),
       customers,
+      customerAccounts: JSON.parse(
+        localStorage.getItem("qora-daftar-customer-accounts") || "[]"
+      ),
+      messages: JSON.parse(
+        localStorage.getItem("qora-daftar-direct-chats") || "[]"
+      ),
+      shopName: localStorage.getItem("qora-daftar-shop-name") || "Qora Daftar",
+      adminCredentials: JSON.parse(
+        localStorage.getItem("qora-daftar-admin-creds") || "null"
+      ),
     };
 
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
@@ -346,7 +357,11 @@ export default function Dashboard({
         );
 
         if (confirmed) {
-          setCustomers(importedCustomers);
+          if (onRestoreBackup) {
+            onRestoreBackup(data);
+          } else {
+            setCustomers(importedCustomers);
+          }
           alert("Ma'lumotlar muvaffaqiyatli tiklandi!");
         }
       } catch (err) {

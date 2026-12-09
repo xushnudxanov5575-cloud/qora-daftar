@@ -18,6 +18,10 @@ import {
   LinearProgress,
   Divider,
 } from "@mui/material";
+import {
+  formatUzPhoneInput,
+  isValidUzPhone,
+} from "../utils/textHelpers";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -113,14 +117,18 @@ export default function CustomerPortal({
 
   const handleSaveProfile = () => {
     const cleanName = editName.trim();
-    const cleanPhone = editPhone.trim();
+    const cleanPhone = formatUzPhoneInput(editPhone);
     const cleanPass = editPassword.trim();
 
     if (!cleanName || !cleanPhone) {
       setProfileError("Ism va telefon raqami bo‘sh bo‘lmasligi kerak");
       return;
     }
-    if (cleanPass.length < 4) {
+    if (!isValidUzPhone(cleanPhone)) {
+      setProfileError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
+      return;
+    }
+    if (cleanPass && cleanPass.length < 4) {
       setProfileError("Parol kamida 4 ta belgidan iborat bo‘lishi kerak");
       return;
     }

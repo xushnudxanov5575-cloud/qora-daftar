@@ -370,6 +370,53 @@ function App() {
     notify("Profil ro‘yxatdan o‘chirildi", "info");
   };
 
+  const restoreBackup = (backup) => {
+    if (!backup || typeof backup !== "object") {
+      throw new Error("Zaxira fayl formati noto‘g‘ri");
+    }
+
+    const importedCustomers = Array.isArray(backup)
+      ? backup
+      : backup.customers;
+    if (!Array.isArray(importedCustomers)) {
+      throw new Error("Zaxirada mijozlar ro‘yxati topilmadi");
+    }
+
+    const validCustomers = importedCustomers.every(
+      (customer) =>
+        customer &&
+        typeof customer.name === "string" &&
+        typeof customer.phone === "string" &&
+        Number.isFinite(Number(customer.debt)) &&
+        Array.isArray(customer.history)
+    );
+    if (!validCustomers) {
+      throw new Error("Zaxira faylidagi mijozlar ma’lumotlari noto‘g‘ri");
+    }
+
+    if (backup.shopName) setShopName(String(backup.shopName));
+    let restoredAccounts = customerAccounts;
+    if (Array.isArray(backup.customerAccounts)) {
+      restoredAccounts = backup.customerAccounts;
+      setCustomerAccounts(restoredAccounts);
+    }
+    if (Array.isArray(backup.messages)) setMessages(backup.messages);
+    if (backup.adminCredentials) {
+      setAdminCredentials(backup.adminCredentials);
+      localStorage.setItem(
+        "qora-daftar-admin-creds",
+        JSON.stringify(backup.adminCredentials)
+      );
+    }
+    setCustomers(
+      mergeAccountsIntoCustomers(importedCustomers, restoredAccounts)
+    );
+
+    if (backup.shopName) {
+      localStorage.setItem("qora-daftar-shop-name", String(backup.shopName));
+    }
+  };
+
   const addDebt = (customerId, debtData) => {
     const newDebt = {
       id: Date.now(),
@@ -463,6 +510,7 @@ function App() {
                       addCustomer={addCustomer}
                       editCustomer={editCustomer}
                       deleteCustomer={deleteCustomer}
+                      onRestoreBackup={restoreBackup}
                     />
                   }
                 />
@@ -516,6 +564,9 @@ function App() {
                       setShopName={setShopName}
                       adminCredentials={adminCredentials}
                       setAdminCredentials={setAdminCredentials}
+                      customerAccounts={customerAccounts}
+                      messages={messages}
+                      onRestoreBackup={restoreBackup}
                     />
                   }
                 />

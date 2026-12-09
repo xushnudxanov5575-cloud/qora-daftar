@@ -24,6 +24,9 @@ export default function Settings({
   setShopName,
   adminCredentials,
   setAdminCredentials,
+  customerAccounts = [],
+  messages = [],
+  onRestoreBackup,
 }) {
   const [tempShopName, setTempShopName] = useState(shopName);
   const [savedAlert, setSavedAlert] = useState(false);
@@ -70,9 +73,13 @@ export default function Settings({
   const exportBackup = () => {
     const backup = {
       project: shopName,
-      version: 1,
+      version: 2,
       createdAt: new Date().toISOString(),
       customers,
+      customerAccounts,
+      messages,
+      shopName,
+      adminCredentials,
     };
 
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
@@ -108,7 +115,11 @@ export default function Settings({
             "Hozirgi barcha ma'lumotlar zaxira fayl bilan almashtiriladi. Davom etasizmi?"
           )
         ) {
-          setCustomers(importedCustomers);
+          if (onRestoreBackup) {
+            onRestoreBackup(data);
+          } else {
+            setCustomers(importedCustomers);
+          }
           alert("Ma'lumotlar muvaffaqiyatli tiklandi!");
         }
       } catch {
