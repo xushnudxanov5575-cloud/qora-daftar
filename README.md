@@ -9,6 +9,17 @@ npm install
 npm run dev
 ```
 
+## Qurilmalar orasida sinxronlash
+
+Bir xil Supabase loyihasi ulangan qurilmalar ma’lumotlarni avtomatik sinxronlaydi.
+Birinchi marta quyidagi SQL skriptini Supabase `SQL Editor` bo‘limida bajaring:
+
+```text
+supabase/app-state.sql
+```
+
+Skript `app_state` jadvali va real-vaqt sinxronlash uchun kerakli ruxsatlarni yaratadi.
+
 ## Tekshirish
 
 ```bash

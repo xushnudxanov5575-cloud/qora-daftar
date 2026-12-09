@@ -18,6 +18,11 @@ import {
   extractUzLocalDigits,
   formatUzPhoneInput,
 } from "./utils/textHelpers";
+import {
+  loadCloudState,
+  saveCloudState,
+  subscribeCloudState,
+} from "./lib/cloudState";
 
 const initialCustomers = [
   {
@@ -239,6 +244,100 @@ function App() {
       console.error("Chat xabarlarini saqlashda xatolik:", err);
     }
   }, [messages]);
+
+  const [cloudReady, setCloudReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const hydrateFromCloud = async () => {
+      try {
+        const payload = await loadCloudState();
+        if (cancelled || !payload) return;
+
+        if (payload.shopName) setShopName(String(payload.shopName));
+        if (payload.adminCredentials) {
+          setAdminCredentials(payload.adminCredentials);
+        }
+        if (Array.isArray(payload.customerAccounts)) {
+          setCustomerAccounts(payload.customerAccounts);
+        }
+        if (Array.isArray(payload.messages)) {
+          setMessages(payload.messages);
+        }
+        if (Array.isArray(payload.customers)) {
+          const accounts = Array.isArray(payload.customerAccounts)
+            ? payload.customerAccounts
+            : [];
+          setCustomers(
+            mergeAccountsIntoCustomers(payload.customers, accounts)
+          );
+        }
+      } catch (error) {
+        console.error("Bulut ma’lumotlarini yuklashda xatolik:", error);
+      } finally {
+        if (!cancelled) setCloudReady(true);
+      }
+    };
+
+    hydrateFromCloud();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!cloudReady) return;
+
+    const timer = window.setTimeout(() => {
+      saveCloudState({
+        shopName,
+        adminCredentials,
+        customerAccounts,
+        customers,
+        messages,
+        updatedAt: new Date().toISOString(),
+      }).catch((error) => {
+        console.error("Bulut ma’lumotlarini saqlashda xatolik:", error);
+      });
+    }, 700);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    cloudReady,
+    shopName,
+    adminCredentials,
+    customerAccounts,
+    customers,
+    messages,
+  ]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeCloudState((payload) => {
+      if (!payload || typeof payload !== "object") return;
+
+      if (payload.shopName) setShopName(String(payload.shopName));
+      if (payload.adminCredentials) {
+        setAdminCredentials(payload.adminCredentials);
+      }
+      if (Array.isArray(payload.customerAccounts)) {
+        setCustomerAccounts(payload.customerAccounts);
+      }
+      if (Array.isArray(payload.messages)) {
+        setMessages(payload.messages);
+      }
+      if (Array.isArray(payload.customers)) {
+        const accounts = Array.isArray(payload.customerAccounts)
+          ? payload.customerAccounts
+          : [];
+        setCustomers(
+          mergeAccountsIntoCustomers(payload.customers, accounts)
+        );
+      }
+    });
+
+    return unsubscribe;
+  }, []);
 
   const handleSendDirectMessage = ({
     customerId,
