@@ -545,7 +545,118 @@ export default function Dashboard({
           }}
         />
 
-        <TableContainer>
+        <Stack spacing={1.25} sx={{ display: { xs: "flex", md: "none" } }}>
+          {filteredCustomers.map((customer) => (
+            <Paper
+              key={customer.id}
+              variant="outlined"
+              sx={{
+                p: 1.5,
+                borderRadius: 3,
+                borderColor: "#e1e9e4",
+              }}
+            >
+              <Stack
+                direction="row"
+                justifyContent="space-between"
+                alignItems="flex-start"
+                spacing={1}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+                    {customer.name}
+                  </Typography>
+                  <Typography
+                    component="a"
+                    href={`tel:${customer.phone}`}
+                    color="text.secondary"
+                    sx={{
+                      display: "inline-block",
+                      mt: 0.5,
+                      fontSize: "0.9rem",
+                      textDecoration: "none",
+                      "&:hover": { textDecoration: "underline" },
+                    }}
+                  >
+                    {customer.phone}
+                  </Typography>
+                </Box>
+                <Chip
+                  label={formatMoney(customer.debt)}
+                  size="small"
+                  sx={{
+                    flexShrink: 0,
+                    maxWidth: "48%",
+                    fontWeight: 700,
+                    bgcolor: Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
+                    color: Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
+                    "& .MuiChip-label": {
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                    },
+                  }}
+                />
+              </Stack>
+
+              <Stack
+                direction="row"
+                alignItems="center"
+                spacing={0.5}
+                sx={{ mt: 1.25, pt: 1, borderTop: "1px solid #edf1ee" }}
+              >
+                <Button
+                  size="small"
+                  variant="contained"
+                  onClick={(event) => openAddDebtDialog(event, customer)}
+                  sx={{
+                    flexGrow: 1,
+                    bgcolor: "#b45309",
+                    borderRadius: 2,
+                    fontWeight: 700,
+                    textTransform: "none",
+                    "&:hover": { bgcolor: "#92400e" },
+                  }}
+                >
+                  + Qarz qo‘shish
+                </Button>
+                <Tooltip title="Tahrirlash">
+                  <IconButton
+                    aria-label={`${customer.name} ma’lumotlarini tahrirlash`}
+                    onClick={(event) => openEditDialog(event, customer)}
+                    sx={{ color: "#1e5b3d" }}
+                  >
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="O‘chirish">
+                  <IconButton
+                    aria-label={`${customer.name}ni o‘chirish`}
+                    onClick={(event) => openDeleteDialog(event, customer)}
+                    sx={{ color: "#c62828" }}
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="Profilni ochish">
+                  <IconButton
+                    aria-label={`${customer.name} profilini ochish`}
+                    onClick={() => navigate(`/customers/${customer.id}`)}
+                    sx={{ color: "#789087" }}
+                  >
+                    <ArrowForwardIosIcon sx={{ fontSize: 15 }} />
+                  </IconButton>
+                </Tooltip>
+              </Stack>
+            </Paper>
+          ))}
+          {filteredCustomers.length === 0 && (
+            <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>
+              Qarzdor topilmadi
+            </Typography>
+          )}
+        </Stack>
+
+        <TableContainer sx={{ display: { xs: "none", md: "block" } }}>
           <Table>
             <TableHead>
               <TableRow>
