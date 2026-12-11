@@ -30,6 +30,20 @@ export async function saveCloudState(payload) {
   if (error) throw error;
 }
 
+export async function saveSharedSettings({ shopName, adminCredentials }) {
+  if (!supabase) return;
+
+  const current = await loadCloudState();
+  const nextPayload = {
+    ...(current || {}),
+    shopName,
+    adminCredentials,
+    updatedAt: new Date().toISOString(),
+  };
+
+  await saveCloudState(nextPayload);
+}
+
 export function subscribeCloudState(onPayload) {
   if (!supabase) return () => {};
 

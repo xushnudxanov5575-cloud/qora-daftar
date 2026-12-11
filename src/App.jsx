@@ -198,6 +198,17 @@ function App() {
     }
   }, [authUser]);
 
+  useEffect(() => {
+    localStorage.setItem("qora-daftar-shop-name", shopName);
+  }, [shopName]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      "qora-daftar-admin-creds",
+      JSON.stringify(adminCredentials)
+    );
+  }, [adminCredentials]);
+
   const [toast, setToast] = useState({
     open: false,
     message: "",

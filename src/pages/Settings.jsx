@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import {
   Box,
@@ -16,6 +16,7 @@ import RestoreIcon from "@mui/icons-material/Restore";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { encodeSecret } from "../utils/textHelpers";
+import { saveSharedSettings } from "../lib/cloudState";
 
 export default function Settings({
   customers,
@@ -40,10 +41,21 @@ export default function Settings({
   const [credSaved, setCredSaved] = useState(false);
   const [credError, setCredError] = useState("");
 
+  useEffect(() => {
+    setTempShopName(shopName);
+  }, [shopName]);
+
+  useEffect(() => {
+    setNewAdminLogin(adminCredentials?.login || "admin");
+  }, [adminCredentials?.login]);
+
   const handleSaveShopName = () => {
     const clean = tempShopName.trim() || "Qora Daftar";
     setShopName(clean);
     localStorage.setItem("qora-daftar-shop-name", clean);
+    saveSharedSettings({ shopName: clean, adminCredentials }).catch((error) => {
+      console.error("Umumiy do‘kon sozlamalarini saqlashda xatolik:", error);
+    });
     setSavedAlert(true);
     setTimeout(() => setSavedAlert(false), 3000);
   };
@@ -65,6 +77,9 @@ export default function Settings({
     delete updated.password;
     setAdminCredentials(updated);
     localStorage.setItem("qora-daftar-admin-creds", JSON.stringify(updated));
+    saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
+      console.error("Umumiy admin sozlamalarini saqlashda xatolik:", error);
+    });
     setCredError("");
     setCredSaved(true);
     setTimeout(() => setCredSaved(false), 3000);
