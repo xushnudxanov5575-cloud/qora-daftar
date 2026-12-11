@@ -11,9 +11,12 @@ import {
   Chip,
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
-
-const formatMoney = (amount) =>
-  new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
+import { formatMoney, getTodayISODate } from "../utils/formatters";
+import {
+  removeStorageItem,
+  STORAGE_KEYS,
+  writeJsonStorage,
+} from "../utils/storage";
 
 export default function Account({
   userProfile,
@@ -48,18 +51,18 @@ export default function Account({
       name: cleanName,
       phone: cleanPhone,
       note: note.trim(),
-      updatedAt: new Date().toLocaleDateString("sv-SE"),
+      updatedAt: getTodayISODate(),
     };
 
     setUserProfile(updatedProfile);
-    localStorage.setItem("qora-daftar-user-profile", JSON.stringify(updatedProfile));
+    writeJsonStorage(STORAGE_KEYS.userProfile, updatedProfile);
     setError("");
     setMessage("Profil ma’lumotlari saqlandi!");
   };
 
   const handleClearProfile = () => {
     setUserProfile(null);
-    localStorage.removeItem("qora-daftar-user-profile");
+    removeStorageItem(STORAGE_KEYS.userProfile);
     setName("");
     setPhone("");
     setNote("");

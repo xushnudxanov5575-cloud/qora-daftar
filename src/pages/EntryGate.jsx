@@ -19,6 +19,7 @@ import {
   normalizeText,
   verifySecret,
 } from "../utils/textHelpers";
+import { getTodayISODate } from "../utils/formatters";
 
 export default function EntryGate({
   shopName = "Qora Daftar",
@@ -116,7 +117,7 @@ export default function EntryGate({
       phone: formattedPhone,
       passwordHash: encodeSecret(cleanPass),
       address: String(regAddress || "").trim(),
-      createdAt: new Date().toLocaleDateString("sv-SE"),
+      createdAt: getTodayISODate(),
     };
 
     setCustomerError("");

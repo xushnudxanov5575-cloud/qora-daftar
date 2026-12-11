@@ -42,9 +42,7 @@ import {
   isDebtOverdue,
   normalizeSearchText,
 } from "../utils/debtUtils";
-
-const formatMoney = (amount) =>
-  new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
+import { formatMoney, getTodayISODate } from "../utils/formatters";
 
 export default function Customers({
   customers,
@@ -146,7 +144,7 @@ export default function Customers({
       remainingAmount: numericAmount,
       status: "active",
       dueDate: debtDueDate || null,
-      date: new Date().toLocaleDateString("sv-SE"),
+      date: getTodayISODate(),
     };
 
     setCustomers((prev) =>

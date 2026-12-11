@@ -20,6 +20,17 @@ import {
   hasDuplicateUzPhone,
   normalizeUzPhoneDigits,
 } from "./utils/textHelpers";
+import { mergeAccountsIntoCustomers } from "./utils/customerUtils";
+import useDebtStore from "./hooks/useDebtStore";
+import {
+  readJsonStorage,
+  readTextStorage,
+  removeStorageItem,
+  STORAGE_KEYS,
+  writeJsonStorage,
+  writeTextStorage,
+} from "./utils/storage";
+import { getTodayISODate } from "./utils/formatters";
 import {
   loadCloudState,
   saveCloudState,
@@ -95,118 +106,46 @@ const defaultAdminCredentials = {
   passwordHash: encodeSecret("admin123"),
 };
 
-// Saqlangan mijoz akkauntlarini admin ro'yxati bilan birlashtirish
-function mergeAccountsIntoCustomers(baseCustomers, accounts) {
-  const result = Array.isArray(baseCustomers) ? [...baseCustomers] : [];
-
-  (accounts || []).forEach((acc) => {
-    const accLocal = extractUzLocalDigits(acc.phone);
-    if (!accLocal) return;
-
-    const existingIndex = result.findIndex(
-      (c) => extractUzLocalDigits(c.phone) === accLocal
-    );
-
-    if (existingIndex === -1) {
-      result.unshift({
-        id: acc.id || Date.now() + Math.random(),
-        name: acc.name || "Yangi mijoz",
-        phone: formatUzPhoneInput(acc.phone) || acc.phone,
-        debt: 0,
-        history: [],
-      });
-    } else if (acc.name && !result[existingIndex].name) {
-      result[existingIndex] = {
-        ...result[existingIndex],
-        name: acc.name,
-      };
-    }
-  });
-
-  return result;
-}
-
 function App() {
   const [shopName, setShopName] = useState(() => {
-    return localStorage.getItem("qora-daftar-shop-name") || "Qora Daftar";
+    return readTextStorage(STORAGE_KEYS.shopName, "Qora Daftar");
   });
 
   const [adminCredentials, setAdminCredentials] = useState(() => {
-    try {
-      const saved = localStorage.getItem("qora-daftar-admin-creds");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        return {
-          ...defaultAdminCredentials,
-          ...parsed,
-          passwordHash:
-            parsed.passwordHash ||
-            encodeSecret(parsed.password || "admin123"),
-        };
-      }
-      return defaultAdminCredentials;
-    } catch {
-      return defaultAdminCredentials;
-    }
+    const parsed = readJsonStorage(STORAGE_KEYS.adminCredentials, null);
+    if (!parsed || typeof parsed !== "object") return defaultAdminCredentials;
+    return {
+      ...defaultAdminCredentials,
+      ...parsed,
+      passwordHash:
+        parsed.passwordHash || encodeSecret(parsed.password || "admin123"),
+    };
   });
 
   const [customerAccounts, setCustomerAccounts] = useState(() => {
-    try {
-      const saved = localStorage.getItem("qora-daftar-customer-accounts");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-      return [];
-    } catch {
-      return [];
-    }
+    const saved = readJsonStorage(STORAGE_KEYS.customerAccounts, []);
+    return Array.isArray(saved) ? saved : [];
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        "qora-daftar-customer-accounts",
-        JSON.stringify(customerAccounts)
-      );
-    } catch (err) {
-      console.error("Akkauntlarni saqlashda xatolik:", err);
-    }
+    writeJsonStorage(STORAGE_KEYS.customerAccounts, customerAccounts);
   }, [customerAccounts]);
 
   const [authUser, setAuthUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem("qora-daftar-auth-user");
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
+    return readJsonStorage(STORAGE_KEYS.authUser, null);
   });
 
   useEffect(() => {
-    try {
-      if (authUser) {
-        localStorage.setItem(
-          "qora-daftar-auth-user",
-          JSON.stringify(authUser)
-        );
-      } else {
-        localStorage.removeItem("qora-daftar-auth-user");
-      }
-    } catch (error) {
-      console.error("Kirish sessiyasini saqlashda xatolik:", error);
-    }
+    if (authUser) writeJsonStorage(STORAGE_KEYS.authUser, authUser);
+    else removeStorageItem(STORAGE_KEYS.authUser);
   }, [authUser]);
 
   useEffect(() => {
-    localStorage.setItem("qora-daftar-shop-name", shopName);
+    writeTextStorage(STORAGE_KEYS.shopName, shopName);
   }, [shopName]);
 
   useEffect(() => {
-    localStorage.setItem(
-      "qora-daftar-admin-creds",
-      JSON.stringify(adminCredentials)
-    );
+    writeJsonStorage(STORAGE_KEYS.adminCredentials, adminCredentials);
   }, [adminCredentials]);
 
   const [toast, setToast] = useState({
@@ -219,65 +158,18 @@ function App() {
     setToast({ open: true, message, severity });
   };
 
-  // Dastlabki yuklashdayoq customerAccounts dagi barcha profillarni birlashtirib oladi
-  const [customers, setCustomers] = useState(() => {
-    try {
-      const savedCustomersRaw = localStorage.getItem("qora-daftar-customers");
-      const savedAccountsRaw = localStorage.getItem(
-        "qora-daftar-customer-accounts"
-      );
-
-      const parsedCustomers = savedCustomersRaw
-        ? JSON.parse(savedCustomersRaw)
-        : initialCustomers;
-      const parsedAccounts = savedAccountsRaw
-        ? JSON.parse(savedAccountsRaw)
-        : [];
-
-      const safeBase = Array.isArray(parsedCustomers)
-        ? parsedCustomers
-        : initialCustomers;
-
-      return mergeAccountsIntoCustomers(safeBase, parsedAccounts);
-    } catch (error) {
-      console.error("Yuklashda xatolik:", error);
-      return initialCustomers;
-    }
+  const { customers, setCustomers } = useDebtStore({
+    initialCustomers,
+    customerAccounts,
   });
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        "qora-daftar-customers",
-        JSON.stringify(customers)
-      );
-    } catch (error) {
-      console.error("Saqlashda xatolik:", error);
-    }
-  }, [customers]);
 
   const [messages, setMessages] = useState(() => {
-    try {
-      const saved = localStorage.getItem("qora-daftar-direct-chats");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
-      }
-      return [];
-    } catch {
-      return [];
-    }
+    const saved = readJsonStorage(STORAGE_KEYS.messages, []);
+    return Array.isArray(saved) ? saved : [];
   });
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        "qora-daftar-direct-chats",
-        JSON.stringify(messages)
-      );
-    } catch (err) {
-      console.error("Chat xabarlarini saqlashda xatolik:", err);
-    }
+    writeJsonStorage(STORAGE_KEYS.messages, messages);
   }, [messages]);
 
   const [cloudReady, setCloudReady] = useState(false);
@@ -326,7 +218,7 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [setCustomers]);
 
   useEffect(() => {
     if (!cloudReady || applyingCloudUpdate.current) return;
@@ -384,7 +276,7 @@ function App() {
     });
 
     return unsubscribe;
-  }, []);
+  }, [setCustomers]);
 
   const handleSendDirectMessage = ({
     customerId,
@@ -596,17 +488,14 @@ function App() {
     if (Array.isArray(backup.messages)) setMessages(backup.messages);
     if (backup.adminCredentials) {
       setAdminCredentials(backup.adminCredentials);
-      localStorage.setItem(
-        "qora-daftar-admin-creds",
-        JSON.stringify(backup.adminCredentials)
-      );
+      writeJsonStorage(STORAGE_KEYS.adminCredentials, backup.adminCredentials);
     }
     setCustomers(
       mergeAccountsIntoCustomers(importedCustomers, restoredAccounts)
     );
 
     if (backup.shopName) {
-      localStorage.setItem("qora-daftar-shop-name", String(backup.shopName));
+      writeTextStorage(STORAGE_KEYS.shopName, String(backup.shopName));
     }
   };
 
@@ -623,7 +512,7 @@ function App() {
       quantity: debtData.quantity || null,
       note: debtData.note || "",
       dueDate: debtData.dueDate || null,
-      date: new Date().toLocaleDateString("sv-SE"),
+      date: getTodayISODate(),
     };
 
     setCustomers((previous) =>
@@ -652,7 +541,7 @@ function App() {
                       customerAcknowledgement: {
                         confirmed: Boolean(confirmed),
                         note: String(note || "").trim(),
-                        date: new Date().toLocaleDateString("sv-SE"),
+                        date: getTodayISODate(),
                       },
                     }
                   : item

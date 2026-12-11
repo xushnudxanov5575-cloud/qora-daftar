@@ -38,3 +38,16 @@ npm run build
 Qarz va to‘lov ma’lumotlari mijoz yozuvidagi `history` ichida saqlanadi.
 Avvalgi formatdagi qarz/to‘lov yozuvlari ham yuklanganda ishlayveradi; bog‘lanmagan
 eski to‘lovlar avvalgi qarzlar bo‘yicha FIFO tartibida hisoblanadi.
+
+## Saqlash va tuzilma
+
+Brauzerdagi mavjud `qora-daftar-*` localStorage kalitlari saqlanadi; ilova
+ularni bitta yangi kalitga ko‘chirmaydi. Mijoz qarz yozuvlari
+`src/hooks/useDebtStore.js` orqali yuklanadi va eski qarz yozuvlari
+`normalizeDebtRecord` yordamida moslashtiriladi. Storage adapteri
+`src/utils/storage.js`da, sana va pul formatlash yordamchilari
+`src/utils/formatters.js`da joylashgan.
+
+Statistika, qarzdorlar jadvali va tezkor qarz formasi alohida komponentlarda.
+Mijoz profili esa to‘lov, tarix va chek dialoglarini, mijoz kabineti izoh/tasdiq
+dialogini qayta foydalaniladigan komponentlardan ko‘rsatadi.

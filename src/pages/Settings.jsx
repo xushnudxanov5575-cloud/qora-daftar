@@ -18,6 +18,12 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { encodeSecret } from "../utils/textHelpers";
 import { saveSharedSettings } from "../lib/cloudState";
 import { getCustomerDebtSummaries } from "../utils/debtUtils";
+import {
+  removeStorageItem,
+  STORAGE_KEYS,
+  writeJsonStorage,
+  writeTextStorage,
+} from "../utils/storage";
 
 export default function Settings({
   customers,
@@ -48,7 +54,7 @@ export default function Settings({
     const clean = (shopNameDirty ? tempShopName : shopName).trim() || "Qora Daftar";
     setShopName(clean);
     setShopNameDirty(false);
-    localStorage.setItem("qora-daftar-shop-name", clean);
+    writeTextStorage(STORAGE_KEYS.shopName, clean);
     saveSharedSettings({ shopName: clean, adminCredentials }).catch((error) => {
       console.error("Umumiy do‘kon sozlamalarini saqlashda xatolik:", error);
     });
@@ -75,7 +81,7 @@ export default function Settings({
     delete updated.password;
     setAdminCredentials(updated);
     setAdminLoginDirty(false);
-    localStorage.setItem("qora-daftar-admin-creds", JSON.stringify(updated));
+    writeJsonStorage(STORAGE_KEYS.adminCredentials, updated);
     saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
       console.error("Umumiy admin sozlamalarini saqlashda xatolik:", error);
     });
@@ -174,7 +180,7 @@ export default function Settings({
       )
     ) {
       setCustomers([]);
-      localStorage.removeItem("qora-daftar-customers");
+      removeStorageItem(STORAGE_KEYS.customers);
       alert("Barcha ma'lumotlar tozalandi.");
     }
   };

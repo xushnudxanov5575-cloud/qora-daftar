@@ -5,6 +5,7 @@ import {
   getCustomerDebtSummaries,
   getCustomerTotalPaid,
   isDebtOverdue,
+  normalizeDebtRecord,
   normalizeSearchText,
 } from "./debtUtils.js";
 
@@ -47,6 +48,24 @@ describe("debt history helpers", () => {
     assert.equal(debt.paidAmount, 25);
     assert.equal(debt.remainingAmount, 0);
     assert.equal(debt.status, "paid");
+  });
+
+  it("normalizes legacy debt records using their calculated payment history", () => {
+    const debt = normalizeDebtRecord(
+      { id: 8, type: "debt", amount: 100 },
+      {
+        originalAmount: 100,
+        paidAmount: 35,
+        remainingAmount: 65,
+        paymentHistory: [{ id: 9, amount: 35, date: "2026-01-02" }],
+      }
+    );
+
+    assert.equal(debt.originalAmount, 100);
+    assert.equal(debt.paidAmount, 35);
+    assert.equal(debt.remainingAmount, 65);
+    assert.equal(debt.status, "active");
+    assert.equal(debt.payments[0].amount, 35);
   });
 
   it("tracks old balances with no debt history and detects overdue debts", () => {

@@ -19,6 +19,7 @@ import {
   Divider,
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
+import CommentDialog from "../components/CommentDialog";
 import {
   extractUzLocalDigits,
   formatUzPhoneInput,
@@ -30,8 +31,7 @@ import {
   isDebtOverdue,
 } from "../utils/debtUtils";
 
-const formatMoney = (amount) =>
-  new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
+import { formatMoney } from "../utils/formatters";
 
 export default function CustomerPortal({
   authUser,
@@ -55,7 +55,7 @@ export default function CustomerPortal({
 
   // Mijoz chat matni
   const [chatInput, setChatInput] = useState("");
-  const [acknowledgementNotes, setAcknowledgementNotes] = useState({});
+  const [commentDebt, setCommentDebt] = useState(null);
 
   const userPhoneDigits = extractUzLocalDigits(authUser?.phone || "");
 
@@ -171,11 +171,11 @@ export default function CustomerPortal({
     setChatInput("");
   };
 
-  const submitDebtAcknowledgement = (debt, confirmed) => {
+  const submitDebtAcknowledgement = (debt, confirmed, note) => {
     if (!matchedCustomer || debt.isLegacyBalance || !onAcknowledgeDebt) return;
     onAcknowledgeDebt(matchedCustomer.id, debt.id, {
       confirmed,
-      note: acknowledgementNotes[debt.id] ?? debt.customerAcknowledgement?.note ?? "",
+      note,
     });
   };
 
@@ -365,8 +365,6 @@ export default function CustomerPortal({
                   {debtSummaries.map((debt) => {
                     const debtPayments = debt.paymentHistory || [];
                     const acknowledgement = debt.customerAcknowledgement;
-                    const savedNote =
-                      acknowledgementNotes[debt.id] ?? acknowledgement?.note ?? "";
 
                     return (
                       <Paper
@@ -464,38 +462,13 @@ export default function CustomerPortal({
                             Bu eski yozuvlardan yig‘ilgan umumiy qoldiq.
                           </Typography>
                         ) : (
-                          <Stack
-                            direction={{ xs: "column", sm: "row" }}
-                            spacing={1}
-                            sx={{ mt: 1.5 }}
+                          <Button
+                            variant="outlined"
+                            onClick={() => setCommentDebt(debt)}
+                            sx={{ mt: 1.5, borderColor: "#1e5b3d", color: "#1e5b3d" }}
                           >
-                            <TextField
-                              fullWidth
-                              size="small"
-                              label="Izoh qoldirish (ixtiyoriy)"
-                              value={savedNote}
-                              onChange={(event) =>
-                                setAcknowledgementNotes((previous) => ({
-                                  ...previous,
-                                  [debt.id]: event.target.value,
-                                }))
-                              }
-                            />
-                            <Button
-                              variant="outlined"
-                              onClick={() => submitDebtAcknowledgement(debt, false)}
-                              disabled={!savedNote.trim()}
-                            >
-                              Izoh yuborish
-                            </Button>
-                            <Button
-                              variant="contained"
-                              onClick={() => submitDebtAcknowledgement(debt, true)}
-                              sx={{ bgcolor: "#1e5b3d", whiteSpace: "nowrap" }}
-                            >
-                              Tasdiqlayman / Ko‘rdim
-                            </Button>
-                          </Stack>
+                            Izoh yoki tasdiq qoldirish
+                          </Button>
                         )}
                       </Paper>
                     );
@@ -790,6 +763,15 @@ export default function CustomerPortal({
           </Button>
         </Paper>
       )}
+      <CommentDialog
+        key={`${Boolean(commentDebt)}-${commentDebt?.id || "none"}`}
+        open={Boolean(commentDebt)}
+        debt={commentDebt}
+        onClose={() => setCommentDebt(null)}
+        onSubmit={(confirmed, note) =>
+          submitDebtAcknowledgement(commentDebt, confirmed, note)
+        }
+      />
     </Box>
   );
 }

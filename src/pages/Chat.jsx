@@ -9,9 +9,8 @@ import {
   Chip,
   Divider,
 } from "@mui/material";
-
-const formatMoney = (amount) =>
-  new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
+import { formatMoney, getTodayISODate } from "../utils/formatters";
+import { readJsonStorage, STORAGE_KEYS, writeJsonStorage } from "../utils/storage";
 
 const initialMessages = [
   {
@@ -49,29 +48,14 @@ export default function Chat({
   addDebt,
 }) {
   const [messages, setMessages] = useState(() => {
-    try {
-      const saved = localStorage.getItem("qora-daftar-admin-chat");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return initialMessages;
-    } catch {
-      return initialMessages;
-    }
+    const saved = readJsonStorage(STORAGE_KEYS.adminChat, initialMessages);
+    return Array.isArray(saved) && saved.length > 0 ? saved : initialMessages;
   });
 
   const [input, setInput] = useState("");
 
   useEffect(() => {
-    try {
-      localStorage.setItem(
-        "qora-daftar-admin-chat",
-        JSON.stringify(messages)
-      );
-    } catch (err) {
-      console.error("Chat saqlashda xatolik:", err);
-    }
+    writeJsonStorage(STORAGE_KEYS.adminChat, messages);
   }, [messages]);
 
   const nowTime = () =>
@@ -185,7 +169,7 @@ export default function Chat({
         type: "payment",
         title: "Chat orqali to‘lov",
         amount: payAmount,
-        date: new Date().toLocaleDateString("sv-SE"),
+        date: getTodayISODate(),
       };
 
       const remaining = Number(target.debt || 0) - payAmount;
@@ -282,10 +266,7 @@ export default function Chat({
 
   const handleClearChat = () => {
     setMessages(initialMessages);
-    localStorage.setItem(
-      "qora-daftar-admin-chat",
-      JSON.stringify(initialMessages)
-    );
+    writeJsonStorage(STORAGE_KEYS.adminChat, initialMessages);
   };
 
   return (

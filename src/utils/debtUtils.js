@@ -1,3 +1,5 @@
+import { getTodayISODate } from "./formatters.js";
+
 const CYRILLIC_TO_LATIN = {
   а: "a",
   б: "b",
@@ -156,7 +158,44 @@ export function getCustomerDebtSummaries(customer) {
   return summaries.sort(compareHistoryItems);
 }
 
-export function isDebtOverdue(debt, today = new Date().toLocaleDateString("sv-SE")) {
+export function normalizeDebtRecord(record, summary = null) {
+  const originalAmount = Math.max(
+    0,
+    Number(summary?.originalAmount ?? record?.originalAmount ?? record?.amount) || 0
+  );
+  const payments = Array.isArray(summary?.paymentHistory)
+    ? summary.paymentHistory
+    : Array.isArray(record?.payments)
+      ? record.payments
+      : [];
+  const paidAmount = Math.min(
+    originalAmount,
+    Math.max(
+      0,
+      Number(
+        summary?.paidAmount ??
+          record?.paidAmount ??
+          payments.reduce((total, payment) => total + (Number(payment.amount) || 0), 0)
+      ) || 0
+    )
+  );
+  const remainingAmount = Math.max(
+    0,
+    Number(summary?.remainingAmount ?? record?.remainingAmount ?? originalAmount - paidAmount) ||
+      0
+  );
+
+  return {
+    ...record,
+    originalAmount,
+    paidAmount,
+    remainingAmount,
+    status: remainingAmount <= 0 ? "paid" : "active",
+    payments,
+  };
+}
+
+export function isDebtOverdue(debt, today = getTodayISODate()) {
   return (
     Number(debt?.remainingAmount) > 0 &&
     Boolean(debt?.dueDate) &&

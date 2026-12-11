@@ -18,9 +18,7 @@ import {
   formatUzPhoneInput,
   normalizeText,
 } from "../utils/textHelpers";
-
-const formatMoney = (amount) =>
-  new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
+import { formatMoney } from "../utils/formatters";
 
 export default function Profiles({ customers = [], messages = [] }) {
   const navigate = useNavigate();
