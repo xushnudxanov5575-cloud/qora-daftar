@@ -7,55 +7,15 @@ export const STORAGE_KEYS = {
   messages: "qora-daftar-direct-chats",
   adminChat: "qora-daftar-admin-chat",
   userProfile: "qora-daftar-user-profile",
+  auditLog: "qora-daftar-audit-log",
+  darkMode: "qora-daftar-dark-mode",
 };
 
-export function readTextStorage(key, fallback = "") {
+export function readLegacyStorageValue(key) {
   try {
-    return localStorage.getItem(key) ?? fallback;
+    return localStorage.getItem(key);
   } catch (error) {
     console.error(`Saqlangan "${key}" qiymatini o‘qib bo‘lmadi:`, error);
-    return fallback;
-  }
-}
-
-export function readJsonStorage(key, fallback = null) {
-  const raw = readTextStorage(key, null);
-  if (raw === null) return fallback;
-
-  try {
-    return JSON.parse(raw);
-  } catch (error) {
-    console.error(`Saqlangan "${key}" JSON formati noto‘g‘ri:`, error);
-    return fallback;
-  }
-}
-
-export function writeTextStorage(key, value) {
-  try {
-    localStorage.setItem(key, String(value));
-    return true;
-  } catch (error) {
-    console.error(`"${key}" qiymatini saqlab bo‘lmadi:`, error);
-    return false;
-  }
-}
-
-export function writeJsonStorage(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch (error) {
-    console.error(`"${key}" ma’lumotlarini saqlab bo‘lmadi:`, error);
-    return false;
-  }
-}
-
-export function removeStorageItem(key) {
-  try {
-    localStorage.removeItem(key);
-    return true;
-  } catch (error) {
-    console.error(`"${key}" qiymatini o‘chirib bo‘lmadi:`, error);
-    return false;
+    return null;
   }
 }

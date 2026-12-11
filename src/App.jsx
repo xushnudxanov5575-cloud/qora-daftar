@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { ThemeProvider, CssBaseline, Snackbar, Alert } from "@mui/material";
+import {
+  ThemeProvider,
+  CssBaseline,
+  Snackbar,
+  Alert,
+  Box,
+  CircularProgress,
+  Typography,
+} from "@mui/material";
 
-import appTheme from "./theme";
+import { createAppTheme } from "./theme";
 import EntryGate from "./pages/EntryGate";
 import Sidebar from "./components/Sidebar";
 import ResponsiveLayout from "./components/ResponsiveLayout";
@@ -18,19 +26,18 @@ import {
   extractUzLocalDigits,
   formatUzPhoneInput,
   hasDuplicateUzPhone,
+  isHashedSecret,
+  LEGACY_DEFAULT_ADMIN_SECRET,
   normalizeUzPhoneDigits,
 } from "./utils/textHelpers";
 import { mergeAccountsIntoCustomers } from "./utils/customerUtils";
 import useDebtStore from "./hooks/useDebtStore";
 import {
-  readJsonStorage,
-  readTextStorage,
-  removeStorageItem,
   STORAGE_KEYS,
-  writeJsonStorage,
-  writeTextStorage,
 } from "./utils/storage";
+import { api } from "./services/api";
 import { getTodayISODate } from "./utils/formatters";
+import { parsePositiveAmount } from "./utils/validation";
 import {
   loadCloudState,
   saveCloudState,
@@ -103,50 +110,118 @@ const initialCustomers = [
 const defaultAdminCredentials = {
   name: "Do‘kon Admini",
   login: "admin",
-  passwordHash: encodeSecret("admin123"),
+  passwordHash: LEGACY_DEFAULT_ADMIN_SECRET,
 };
 
+function normalizeAdminCredentials(credentials) {
+  const saved = credentials && typeof credentials === "object" ? { ...credentials } : {};
+  const passwordHash =
+    saved.passwordHash || saved.password || LEGACY_DEFAULT_ADMIN_SECRET;
+  delete saved.password;
+  return { ...defaultAdminCredentials, ...saved, passwordHash };
+}
+
 function App() {
-  const [shopName, setShopName] = useState(() => {
-    return readTextStorage(STORAGE_KEYS.shopName, "Qora Daftar");
-  });
+  const [shopName, setShopName] = useState("Qora Daftar");
+  const [adminCredentials, setAdminCredentials] = useState(defaultAdminCredentials);
+  const [customerAccounts, setCustomerAccounts] = useState([]);
+  const [authUser, setAuthUser] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [darkMode, setDarkMode] = useState(false);
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageError, setStorageError] = useState("");
+  const [storageWriteError, setStorageWriteError] = useState("");
 
-  const [adminCredentials, setAdminCredentials] = useState(() => {
-    const parsed = readJsonStorage(STORAGE_KEYS.adminCredentials, null);
-    if (!parsed || typeof parsed !== "object") return defaultAdminCredentials;
-    return {
-      ...defaultAdminCredentials,
-      ...parsed,
-      passwordHash:
-        parsed.passwordHash || encodeSecret(parsed.password || "admin123"),
+  useEffect(() => {
+    let cancelled = false;
+    const loadLocalState = async () => {
+      try {
+        await api.migrateLegacyStorage();
+        const [
+          savedShopName,
+          savedCredentials,
+          savedAccounts,
+          savedUser,
+          savedMessages,
+          savedDarkMode,
+        ] =
+          await Promise.all([
+            api.get(STORAGE_KEYS.shopName),
+            api.get(STORAGE_KEYS.adminCredentials),
+            api.get(STORAGE_KEYS.customerAccounts),
+            api.get(STORAGE_KEYS.authUser),
+            api.get(STORAGE_KEYS.messages),
+            api.get(STORAGE_KEYS.darkMode),
+          ]);
+        if (cancelled) return;
+
+        if (typeof savedShopName === "string" && savedShopName.trim()) {
+          setShopName(savedShopName);
+        }
+        setAdminCredentials(normalizeAdminCredentials(savedCredentials));
+        setCustomerAccounts(Array.isArray(savedAccounts) ? savedAccounts : []);
+        if (savedUser && typeof savedUser === "object") {
+          const safeUser = { ...savedUser };
+          delete safeUser.password;
+          delete safeUser.passwordHash;
+          setAuthUser(safeUser);
+        }
+        setMessages(Array.isArray(savedMessages) ? savedMessages : []);
+        if (typeof savedDarkMode === "boolean") setDarkMode(savedDarkMode);
+        setStorageReady(true);
+      } catch (error) {
+        console.error("IndexedDB ma’lumotlarini yuklashda xatolik:", error);
+        if (!cancelled) setStorageError(error.message || "Ma’lumotlarni yuklab bo‘lmadi");
+      }
     };
-  });
 
-  const [customerAccounts, setCustomerAccounts] = useState(() => {
-    const saved = readJsonStorage(STORAGE_KEYS.customerAccounts, []);
-    return Array.isArray(saved) ? saved : [];
-  });
+    loadLocalState();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  useEffect(() => {
-    writeJsonStorage(STORAGE_KEYS.customerAccounts, customerAccounts);
-  }, [customerAccounts]);
-
-  const [authUser, setAuthUser] = useState(() => {
-    return readJsonStorage(STORAGE_KEYS.authUser, null);
-  });
-
-  useEffect(() => {
-    if (authUser) writeJsonStorage(STORAGE_KEYS.authUser, authUser);
-    else removeStorageItem(STORAGE_KEYS.authUser);
-  }, [authUser]);
-
-  useEffect(() => {
-    writeTextStorage(STORAGE_KEYS.shopName, shopName);
-  }, [shopName]);
+  const persistState = useCallback(
+    (key, value, label) => {
+      if (!storageReady) return;
+      api.set(key, value).catch((error) => {
+        console.error(`${label} IndexedDB’da saqlanmadi:`, error);
+        setStorageWriteError(
+          `${label} saqlanmadi. Ma’lumot yo‘qolmasligi uchun sahifani yopmang.`
+        );
+      });
+    },
+    [storageReady]
+  );
 
   useEffect(() => {
-    writeJsonStorage(STORAGE_KEYS.adminCredentials, adminCredentials);
-  }, [adminCredentials]);
+    persistState(STORAGE_KEYS.shopName, shopName, "Do‘kon nomi");
+  }, [persistState, shopName]);
+  useEffect(() => {
+    persistState(STORAGE_KEYS.adminCredentials, adminCredentials, "Admin sozlamalari");
+  }, [adminCredentials, persistState]);
+  useEffect(() => {
+    persistState(STORAGE_KEYS.customerAccounts, customerAccounts, "Mijoz akkauntlari");
+  }, [customerAccounts, persistState]);
+  useEffect(() => {
+    if (authUser) persistState(STORAGE_KEYS.authUser, authUser, "Kirish sessiyasi");
+    else if (storageReady) {
+      api.delete(STORAGE_KEYS.authUser).catch((error) => {
+        console.error("Kirish sessiyasini o‘chirib bo‘lmadi:", error);
+      });
+    }
+  }, [authUser, persistState, storageReady]);
+  useEffect(() => {
+    persistState(STORAGE_KEYS.messages, messages, "Chat xabarlari");
+  }, [messages, persistState]);
+  useEffect(() => {
+    persistState(STORAGE_KEYS.darkMode, darkMode, "Tungi rejim");
+  }, [darkMode, persistState]);
+
+  const appTheme = useMemo(
+    () => createAppTheme(darkMode ? "dark" : "light"),
+    [darkMode]
+  );
 
   const [toast, setToast] = useState({
     open: false,
@@ -158,24 +233,19 @@ function App() {
     setToast({ open: true, message, severity });
   };
 
-  const { customers, setCustomers } = useDebtStore({
-    initialCustomers,
-    customerAccounts,
-  });
-
-  const [messages, setMessages] = useState(() => {
-    const saved = readJsonStorage(STORAGE_KEYS.messages, []);
-    return Array.isArray(saved) ? saved : [];
-  });
-
   useEffect(() => {
-    writeJsonStorage(STORAGE_KEYS.messages, messages);
-  }, [messages]);
+    if (storageWriteError) notify(storageWriteError, "error");
+  }, [storageWriteError]);
+
+  const { customers, setCustomers, storeReady, storeError } = useDebtStore({
+    initialCustomers,
+  });
 
   const [cloudReady, setCloudReady] = useState(false);
   const applyingCloudUpdate = useRef(false);
 
   useEffect(() => {
+    if (!storageReady || !storeReady) return;
     let cancelled = false;
 
     const hydrateFromCloud = async () => {
@@ -186,7 +256,7 @@ function App() {
         applyingCloudUpdate.current = true;
         if (payload.shopName) setShopName(String(payload.shopName));
         if (payload.adminCredentials) {
-          setAdminCredentials(payload.adminCredentials);
+          setAdminCredentials(normalizeAdminCredentials(payload.adminCredentials));
         }
         if (Array.isArray(payload.customerAccounts)) {
           setCustomerAccounts(payload.customerAccounts);
@@ -218,10 +288,10 @@ function App() {
     return () => {
       cancelled = true;
     };
-  }, [setCustomers]);
+  }, [setCustomers, storageReady, storeReady]);
 
   useEffect(() => {
-    if (!cloudReady || applyingCloudUpdate.current) return;
+    if (!cloudReady || !storageReady || !storeReady || applyingCloudUpdate.current) return;
 
     const timer = window.setTimeout(() => {
       saveCloudState({
@@ -239,6 +309,8 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [
     cloudReady,
+    storageReady,
+    storeReady,
     shopName,
     adminCredentials,
     customerAccounts,
@@ -247,13 +319,14 @@ function App() {
   ]);
 
   useEffect(() => {
+    if (!storageReady || !storeReady) return;
     const unsubscribe = subscribeCloudState((payload) => {
       if (!payload || typeof payload !== "object") return;
 
       applyingCloudUpdate.current = true;
       if (payload.shopName) setShopName(String(payload.shopName));
       if (payload.adminCredentials) {
-        setAdminCredentials(payload.adminCredentials);
+        setAdminCredentials(normalizeAdminCredentials(payload.adminCredentials));
       }
       if (Array.isArray(payload.customerAccounts)) {
         setCustomerAccounts(payload.customerAccounts);
@@ -276,7 +349,7 @@ function App() {
     });
 
     return unsubscribe;
-  }, [setCustomers]);
+  }, [setCustomers, storageReady, storeReady]);
 
   const handleSendDirectMessage = ({
     customerId,
@@ -317,11 +390,14 @@ function App() {
       mergeAccountsIntoCustomers(prev, [accountWithFormattedPhone])
     );
 
-    setAuthUser(accountWithFormattedPhone);
+    const safeAccount = { ...accountWithFormattedPhone };
+    delete safeAccount.passwordHash;
+    delete safeAccount.password;
+    setAuthUser(safeAccount);
     notify(`Xush kelibsiz, ${accountWithFormattedPhone.name}!`);
   };
 
-  const handleUpdateCustomerAccount = (updatedAccount) => {
+  const handleUpdateCustomerAccount = async (updatedAccount) => {
     const formattedPhone =
       formatUzPhoneInput(updatedAccount.phone) || updatedAccount.phone;
     const newPhoneDigits = normalizeUzPhoneDigits(updatedAccount.phone);
@@ -357,8 +433,8 @@ function App() {
       ...updatedAccount,
       phone: formattedPhone,
       passwordHash: cleanPassword
-        ? encodeSecret(cleanPassword)
-        : updatedAccount.passwordHash,
+        ? await encodeSecret(cleanPassword)
+        : previousAccount?.passwordHash || previousAccount?.password,
     };
     delete normalizedAccount.password;
 
@@ -384,7 +460,9 @@ function App() {
       )
     );
 
-    setAuthUser(normalizedAccount);
+    const safeAccount = { ...normalizedAccount };
+    delete safeAccount.passwordHash;
+    setAuthUser(safeAccount);
     notify("Profil ma’lumotlari saqlandi");
     return true;
   };
@@ -455,6 +533,33 @@ function App() {
     notify("Profil ro‘yxatdan o‘chirildi", "info");
   };
 
+  const updateAdminCredentials = (updatedCredentials) => {
+    if (!isHashedSecret(updatedCredentials?.passwordHash)) {
+      throw new Error("Admin paroli xavfsiz xesh formatida bo‘lishi kerak");
+    }
+    const safeCredentials = { ...updatedCredentials };
+    delete safeCredentials.password;
+    setAdminCredentials(safeCredentials);
+    return true;
+  };
+
+  const migrateCustomerPassword = (accountId, passwordHash) => {
+    if (!isHashedSecret(passwordHash)) {
+      throw new Error("Mijoz paroli xavfsiz xesh formatida bo‘lishi kerak");
+    }
+    setCustomerAccounts((previous) =>
+      previous.map((account) =>
+        String(account.id) === String(accountId)
+          ? (() => {
+              const updated = { ...account, passwordHash };
+              delete updated.password;
+              return updated;
+            })()
+          : account
+      )
+    );
+  };
+
   const restoreBackup = (backup) => {
     if (!backup || typeof backup !== "object") {
       throw new Error("Zaxira fayl formati noto‘g‘ri");
@@ -482,32 +587,55 @@ function App() {
     if (backup.shopName) setShopName(String(backup.shopName));
     let restoredAccounts = customerAccounts;
     if (Array.isArray(backup.customerAccounts)) {
-      restoredAccounts = backup.customerAccounts;
+      restoredAccounts = backup.customerAccounts.map((account) => {
+        const existing = customerAccounts.find(
+          (savedAccount) =>
+            String(savedAccount.id) === String(account.id) ||
+            normalizeUzPhoneDigits(savedAccount.phone) ===
+              normalizeUzPhoneDigits(account.phone)
+        );
+        const restored = { ...existing, ...account };
+        delete restored.passwordHash;
+        delete restored.password;
+        if (existing?.passwordHash || existing?.password) {
+          restored.passwordHash = existing.passwordHash || existing.password;
+        }
+        return restored;
+      });
       setCustomerAccounts(restoredAccounts);
     }
     if (Array.isArray(backup.messages)) setMessages(backup.messages);
     if (backup.adminCredentials) {
-      setAdminCredentials(backup.adminCredentials);
-      writeJsonStorage(STORAGE_KEYS.adminCredentials, backup.adminCredentials);
+      setAdminCredentials((previous) => ({
+        ...previous,
+        ...(backup.adminCredentials.name
+          ? { name: backup.adminCredentials.name }
+          : {}),
+        ...(backup.adminCredentials.login
+          ? { login: backup.adminCredentials.login }
+          : {}),
+      }));
     }
     setCustomers(
       mergeAccountsIntoCustomers(importedCustomers, restoredAccounts)
     );
 
-    if (backup.shopName) {
-      writeTextStorage(STORAGE_KEYS.shopName, String(backup.shopName));
-    }
   };
 
   const addDebt = (customerId, debtData) => {
+    const amount = parsePositiveAmount(debtData.amount);
+    if (!amount) {
+      notify("Qarz summasi musbat butun va 1 trillion so‘mdan oshmagan bo‘lishi kerak", "error");
+      return false;
+    }
     const newDebt = {
       id: Date.now() + Math.random(),
       type: "debt",
       title: debtData.productName || "Qo‘shimcha qarz",
-      amount: debtData.amount,
-      originalAmount: debtData.amount,
+      amount,
+      originalAmount: amount,
       paidAmount: 0,
-      remainingAmount: debtData.amount,
+      remainingAmount: amount,
       status: "active",
       quantity: debtData.quantity || null,
       note: debtData.note || "",
@@ -520,12 +648,13 @@ function App() {
         customer.id === customerId
           ? {
               ...customer,
-              debt: Number(customer.debt || 0) + debtData.amount,
+              debt: Number(customer.debt || 0) + amount,
               history: [newDebt, ...(customer.history || [])],
             }
           : customer
       )
     );
+    return true;
   };
 
   const acknowledgeDebt = (customerId, debtId, { confirmed, note }) => {
@@ -571,6 +700,41 @@ function App() {
     </Snackbar>
   );
 
+  if (storageError || storeError) {
+    return (
+      <ThemeProvider theme={appTheme}>
+        <CssBaseline />
+        <Box sx={{ minHeight: "100vh", display: "grid", placeItems: "center", p: 3 }}>
+          <Alert severity="error" sx={{ maxWidth: 560 }}>
+            Ma’lumotlar omborini ochib bo‘lmadi: {storageError || storeError}.
+            Brauzer IndexedDB ruxsatini tekshiring va sahifani qayta yuklang.
+          </Alert>
+        </Box>
+      </ThemeProvider>
+    );
+  }
+
+  if (!storageReady || !storeReady) {
+    return (
+      <ThemeProvider theme={appTheme}>
+        <CssBaseline />
+        <Box
+          sx={{
+            minHeight: "100vh",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 2,
+          }}
+        >
+          <CircularProgress color="success" />
+          <Typography color="text.secondary">Ma’lumotlar yuklanmoqda...</Typography>
+        </Box>
+      </ThemeProvider>
+    );
+  }
+
   if (!authUser) {
     return (
       <ThemeProvider theme={appTheme}>
@@ -580,7 +744,10 @@ function App() {
           customerAccounts={customerAccounts}
           onRegisterCustomer={handleRegisterCustomer}
           onLoginCustomer={(account) => {
-            setAuthUser(account);
+            const safeAccount = { ...account };
+            delete safeAccount.passwordHash;
+            delete safeAccount.password;
+            setAuthUser(safeAccount);
             notify(`Xush kelibsiz, ${account.name}!`);
           }}
           onLoginAdmin={(adminProfile) => {
@@ -588,6 +755,11 @@ function App() {
             notify("Admin paneliga xush kelibsiz!");
           }}
           adminCredentials={adminCredentials}
+          onUpdateAdminCredentials={updateAdminCredentials}
+          onMigrateAdminPassword={(passwordHash) =>
+            setAdminCredentials((previous) => ({ ...previous, passwordHash }))
+          }
+          onMigrateCustomerPassword={migrateCustomerPassword}
         />
         {renderToast()}
       </ThemeProvider>
@@ -623,6 +795,12 @@ function App() {
                       editCustomer={editCustomer}
                       deleteCustomer={deleteCustomer}
                       onRestoreBackup={restoreBackup}
+                      darkMode={darkMode}
+                      setDarkMode={setDarkMode}
+                      customerAccounts={customerAccounts}
+                      messages={messages}
+                      shopName={shopName}
+                      adminCredentials={adminCredentials}
                     />
                   }
                 />
@@ -677,6 +855,7 @@ function App() {
                       setShopName={setShopName}
                       adminCredentials={adminCredentials}
                       setAdminCredentials={setAdminCredentials}
+                      onUpdateAdminCredentials={updateAdminCredentials}
                       customerAccounts={customerAccounts}
                       messages={messages}
                       onRestoreBackup={restoreBackup}

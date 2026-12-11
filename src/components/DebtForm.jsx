@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 
 import { formatMoney } from "../utils/formatters";
+import { parsePositiveAmount, parsePositiveInteger } from "../utils/validation";
 
 export default function DebtForm({ customer, onClose, onSubmit }) {
   const [productName, setProductName] = useState("");
@@ -18,20 +19,24 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
   const [note, setNote] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [error, setError] = useState("");
-  const parsedAmount = Number(String(amount).replace(/\s/g, "")) || 0;
+  const parsedAmount = parsePositiveAmount(amount) || 0;
 
   const handleSubmit = () => {
-    const numericAmount = Number(String(amount).replace(/\s/g, ""));
-    const numericQuantity = Number(quantity);
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setError("Qarz summasini kiriting");
+    const numericAmount = parsePositiveAmount(amount);
+    const numericQuantity = quantity ? parsePositiveInteger(quantity) : null;
+    if (!numericAmount) {
+      setError(`Qarz summasi 1 dan ${formatMoney(1_000_000_000_000)} gacha bo‘lgan butun son bo‘lsin`);
+      return;
+    }
+    if (quantity && !numericQuantity) {
+      setError("Miqdor musbat butun son bo‘lishi kerak");
       return;
     }
 
     onSubmit({
       amount: numericAmount,
       productName: productName.trim() || "Qo‘shimcha qarz",
-      quantity: numericQuantity > 0 ? numericQuantity : null,
+      quantity: numericQuantity,
       note: note.trim(),
       dueDate: dueDate || null,
     });

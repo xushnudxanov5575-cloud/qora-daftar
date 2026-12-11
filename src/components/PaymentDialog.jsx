@@ -11,6 +11,7 @@ import {
 } from "@mui/material";
 
 import { formatMoney } from "../utils/formatters";
+import { parsePositiveAmount } from "../utils/validation";
 
 export default function PaymentDialog({
   open,
@@ -24,9 +25,9 @@ export default function PaymentDialog({
   const [error, setError] = useState("");
 
   const handleSubmit = () => {
-    const numericAmount = Number(String(amount).replace(/\s/g, ""));
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setError("To‘lov summasini to‘g‘ri kiriting");
+    const numericAmount = parsePositiveAmount(amount);
+    if (!numericAmount) {
+      setError("To‘lov summasi musbat, butun va 1 trillion so‘mdan oshmagan bo‘lishi kerak");
       return;
     }
 

@@ -20,6 +20,7 @@ import {
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
 import CommentDialog from "../components/CommentDialog";
+import DueReminderBanner from "../components/DueReminderBanner";
 import {
   extractUzLocalDigits,
   formatUzPhoneInput,
@@ -122,7 +123,7 @@ export default function CustomerPortal({
     return list;
   }, [matchedCustomer, historyFilter]);
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     const cleanName = editName.trim();
     const cleanPhone = formatUzPhoneInput(editPhone);
     const cleanPass = editPassword.trim();
@@ -135,18 +136,25 @@ export default function CustomerPortal({
       setProfileError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
       return;
     }
-    if (cleanPass && cleanPass.length < 4) {
-      setProfileError("Parol kamida 4 ta belgidan iborat bo‘lishi kerak");
+    if (cleanPass && cleanPass.length < 8) {
+      setProfileError("Parol kamida 8 ta belgidan iborat bo‘lishi kerak");
       return;
     }
 
-    const saved = onUpdateCustomerAccount({
-      ...authUser,
-      name: cleanName,
-      phone: cleanPhone,
-      address: editAddress.trim(),
-      password: cleanPass,
-    });
+    let saved;
+    try {
+      saved = await onUpdateCustomerAccount({
+        ...authUser,
+        name: cleanName,
+        phone: cleanPhone,
+        address: editAddress.trim(),
+        password: cleanPass,
+      });
+    } catch (error) {
+      console.error("Profilni saqlashda xatolik:", error);
+      setProfileError("Profilni saqlab bo‘lmadi. Qayta urinib ko‘ring.");
+      return;
+    }
     if (saved === false) {
       setProfileError("Telefon raqami boshqa akkauntda ishlatilgan");
       return;
@@ -293,6 +301,7 @@ export default function CustomerPortal({
         <Box>
           {matchedCustomer ? (
             <>
+              <DueReminderBanner customers={[matchedCustomer]} />
               <Grid container spacing={2} sx={{ mb: 3 }}>
                 <Grid item xs={12} md={4}>
                   <Paper elevation={0} sx={{ p: 2.5, borderRadius: 4 }}>

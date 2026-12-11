@@ -8,9 +8,11 @@ import {
   Stack,
   Chip,
   Divider,
+  Alert,
 } from "@mui/material";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
-import { readJsonStorage, STORAGE_KEYS, writeJsonStorage } from "../utils/storage";
+import { api } from "../services/api";
+import { STORAGE_KEYS } from "../utils/storage";
 
 const initialMessages = [
   {
@@ -47,16 +49,42 @@ export default function Chat({
   deleteCustomer,
   addDebt,
 }) {
-  const [messages, setMessages] = useState(() => {
-    const saved = readJsonStorage(STORAGE_KEYS.adminChat, initialMessages);
-    return Array.isArray(saved) && saved.length > 0 ? saved : initialMessages;
-  });
-
+  const [messages, setMessages] = useState(initialMessages);
   const [input, setInput] = useState("");
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageError, setStorageError] = useState("");
 
   useEffect(() => {
-    writeJsonStorage(STORAGE_KEYS.adminChat, messages);
-  }, [messages]);
+    let cancelled = false;
+    const loadMessages = async () => {
+      try {
+        await api.migrateLegacyStorage();
+        const saved = await api.get(STORAGE_KEYS.adminChat);
+        if (!cancelled) {
+          if (Array.isArray(saved) && saved.length > 0) setMessages(saved);
+          setStorageReady(true);
+        }
+      } catch (error) {
+        console.error("Chat tarixini IndexedDB’dan yuklashda xatolik:", error);
+        if (!cancelled) {
+          setStorageError("Chat tarixini yuklab bo‘lmadi.");
+          setStorageReady(true);
+        }
+      }
+    };
+    loadMessages();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!storageReady || storageError) return;
+    api.set(STORAGE_KEYS.adminChat, messages).catch((error) => {
+      console.error("Chat tarixini IndexedDB’da saqlashda xatolik:", error);
+      setStorageError("Chat tarixini saqlab bo‘lmadi.");
+    });
+  }, [messages, storageError, storageReady]);
 
   const nowTime = () =>
     new Date().toLocaleTimeString("uz-UZ", {
@@ -266,11 +294,11 @@ export default function Chat({
 
   const handleClearChat = () => {
     setMessages(initialMessages);
-    writeJsonStorage(STORAGE_KEYS.adminChat, initialMessages);
   };
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 920 }}>
+      {storageError && <Alert severity="error" sx={{ mb: 2 }}>{storageError}</Alert>}
       <Box
         sx={{
           display: "flex",

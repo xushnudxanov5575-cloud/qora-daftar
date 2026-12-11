@@ -13,8 +13,10 @@ import {
   TableRow,
   Chip,
   LinearProgress,
+  Stack,
 } from "@mui/material";
 import { formatMoney } from "../utils/formatters";
+import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
 
 export default function Analytics({ customers }) {
   const navigate = useNavigate();
@@ -54,6 +56,29 @@ export default function Analytics({ customers }) {
     const recentTransactions = allTransactions
       .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
       .slice(0, 10);
+    const now = new Date();
+    const monthly = Array.from({ length: 12 }, (_unused, index) => {
+      const month = new Date(now.getFullYear(), now.getMonth() - 11 + index, 1);
+      const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
+      const transactions = allTransactions.filter((item) =>
+        String(item.date || "").startsWith(key)
+      );
+      return {
+        key,
+        label: month.toLocaleDateString("uz-UZ", { month: "short" }),
+        given: transactions
+          .filter((item) => item.type !== "payment")
+          .reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+        paid: transactions
+          .filter((item) => item.type === "payment")
+          .reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+      };
+    });
+    const overdueDebts = customers.flatMap((customer) =>
+      getCustomerDebtSummaries(customer)
+        .filter(isDebtOverdue)
+        .map((debt) => ({ customer, debt }))
+    );
 
     return {
       totalGivenDebt,
@@ -61,6 +86,8 @@ export default function Analytics({ customers }) {
       currentTotalDebt,
       topDebtors,
       recentTransactions,
+      monthly,
+      overdueDebts,
     };
   }, [customers]);
 
@@ -128,6 +155,93 @@ export default function Analytics({ customers }) {
       </Grid>
 
       <Grid container spacing={3}>
+        <Grid item xs={12}>
+          <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4 }}>
+            <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 0.5 }}>
+              Oylik qarz va to‘lovlar
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              Oxirgi 12 oy bo‘yicha summa (so‘m)
+            </Typography>
+            {(() => {
+              const maxValue = Math.max(
+                1,
+                ...stats.monthly.flatMap((month) => [month.given, month.paid])
+              );
+              return (
+                <Box sx={{ width: "100%", overflowX: "auto", mt: 2 }}>
+                  <svg
+                    viewBox="0 0 720 210"
+                    role="img"
+                    aria-label="Oxirgi 12 oylik berilgan qarz va to‘lovlar diagrammasi"
+                    style={{ width: "100%", minWidth: 560, height: "auto" }}
+                  >
+                    {stats.monthly.map((month, index) => {
+                      const x = 14 + index * 58;
+                      const givenHeight = Math.max(2, (month.given / maxValue) * 145);
+                      const paidHeight = Math.max(2, (month.paid / maxValue) * 145);
+                      return (
+                        <g key={month.key}>
+                          <rect x={x} y={165 - givenHeight} width="19" height={givenHeight} rx="4" fill="#b45309">
+                            <title>{month.label}: berilgan {formatMoney(month.given)}</title>
+                          </rect>
+                          <rect x={x + 23} y={165 - paidHeight} width="19" height={paidHeight} rx="4" fill="#1e5b3d">
+                            <title>{month.label}: qaytgan {formatMoney(month.paid)}</title>
+                          </rect>
+                          <text x={x + 21} y="190" textAnchor="middle" fontSize="11" fill="currentColor">
+                            {month.label}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    <line x1="8" y1="166" x2="712" y2="166" stroke="#9eaaa3" strokeWidth="1" />
+                  </svg>
+                </Box>
+              );
+            })()}
+            <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
+              <Chip size="small" label="Berilgan qarz" sx={{ bgcolor: "#fff1e6", color: "#b45309" }} />
+              <Chip size="small" label="Qaytgan to‘lov" sx={{ bgcolor: "#e8f5e9", color: "#1e5b3d" }} />
+            </Stack>
+          </Paper>
+        </Grid>
+        <Grid item xs={12}>
+          <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4 }}>
+            <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+              Muddati o‘tgan qarzlar ({stats.overdueDebts.length})
+            </Typography>
+            {stats.overdueDebts.length === 0 ? (
+              <Typography color="text.secondary">Muddati o‘tgan qarzlar yo‘q</Typography>
+            ) : (
+              <Stack spacing={1}>
+                {stats.overdueDebts.map(({ customer, debt }) => (
+                  <Box
+                    key={`${customer.id}-${debt.id}`}
+                    onClick={() => navigate(`/customers/${customer.id}`)}
+                    sx={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 2,
+                      alignItems: "center",
+                      p: 1.5,
+                      borderRadius: 2,
+                      bgcolor: "#fff5f5",
+                      cursor: "pointer",
+                    }}
+                  >
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography fontWeight={700}>{customer.name}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {debt.title || "Qarz"} · muddat: {debt.dueDate}
+                      </Typography>
+                    </Box>
+                    <Chip color="error" label={formatMoney(debt.remainingAmount)} />
+                  </Box>
+                ))}
+              </Stack>
+            )}
+          </Paper>
+        </Grid>
         {/* Eng katta qarzdorlar */}
         <Grid item xs={12} md={5}>
           <Paper elevation={0} sx={{ p: 3, borderRadius: 4, height: "100%" }}>

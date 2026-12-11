@@ -9,6 +9,8 @@ import {
   Stack,
   Alert,
   Divider,
+  FormControlLabel,
+  Switch,
 } from "@mui/material";
 
 import BackupIcon from "@mui/icons-material/Backup";
@@ -18,12 +20,6 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { encodeSecret } from "../utils/textHelpers";
 import { saveSharedSettings } from "../lib/cloudState";
 import { getCustomerDebtSummaries } from "../utils/debtUtils";
-import {
-  removeStorageItem,
-  STORAGE_KEYS,
-  writeJsonStorage,
-  writeTextStorage,
-} from "../utils/storage";
 
 export default function Settings({
   customers,
@@ -32,9 +28,12 @@ export default function Settings({
   setShopName,
   adminCredentials,
   setAdminCredentials,
+  onUpdateAdminCredentials,
   customerAccounts = [],
   messages = [],
   onRestoreBackup,
+  darkMode = false,
+  setDarkMode,
 }) {
   const [tempShopName, setTempShopName] = useState(shopName);
   const [shopNameDirty, setShopNameDirty] = useState(false);
@@ -47,14 +46,15 @@ export default function Settings({
   const [newAdminPassword, setNewAdminPassword] = useState(
     ""
   );
+  const [confirmAdminPassword, setConfirmAdminPassword] = useState("");
   const [credSaved, setCredSaved] = useState(false);
   const [credError, setCredError] = useState("");
+  const [credentialsSaving, setCredentialsSaving] = useState(false);
 
   const handleSaveShopName = () => {
     const clean = (shopNameDirty ? tempShopName : shopName).trim() || "Qora Daftar";
     setShopName(clean);
     setShopNameDirty(false);
-    writeTextStorage(STORAGE_KEYS.shopName, clean);
     saveSharedSettings({ shopName: clean, adminCredentials }).catch((error) => {
       console.error("Umumiy do‘kon sozlamalarini saqlashda xatolik:", error);
     });
@@ -62,32 +62,45 @@ export default function Settings({
     setTimeout(() => setSavedAlert(false), 3000);
   };
 
-  const handleSaveAdminCredentials = () => {
+  const handleSaveAdminCredentials = async () => {
     const cleanLogin = (
       adminLoginDirty ? newAdminLogin : adminCredentials?.login || "admin"
     ).trim();
     const cleanPass = newAdminPassword.trim();
 
-    if (!cleanLogin || cleanPass.length < 4) {
-      setCredError("Login bo‘sh bo‘lmasligi va parol kamida 4 ta belgi bo‘lishi kerak");
+    if (!cleanLogin || cleanPass.length < 8) {
+      setCredError("Login bo‘sh bo‘lmasin, parol esa kamida 8 ta belgidan iborat bo‘lsin");
+      return;
+    }
+    if (cleanPass !== confirmAdminPassword.trim()) {
+      setCredError("Yangi parollar mos kelmadi");
       return;
     }
 
-    const updated = {
-      ...adminCredentials,
-      login: cleanLogin,
-      passwordHash: encodeSecret(cleanPass),
-    };
-    delete updated.password;
-    setAdminCredentials(updated);
-    setAdminLoginDirty(false);
-    writeJsonStorage(STORAGE_KEYS.adminCredentials, updated);
-    saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
-      console.error("Umumiy admin sozlamalarini saqlashda xatolik:", error);
-    });
-    setCredError("");
-    setCredSaved(true);
-    setTimeout(() => setCredSaved(false), 3000);
+    setCredentialsSaving(true);
+    try {
+      const updated = {
+        ...adminCredentials,
+        login: cleanLogin,
+        passwordHash: await encodeSecret(cleanPass),
+      };
+      delete updated.password;
+      (onUpdateAdminCredentials || setAdminCredentials)(updated);
+      setAdminLoginDirty(false);
+      setNewAdminPassword("");
+      setConfirmAdminPassword("");
+      saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
+        console.error("Umumiy admin sozlamalarini saqlashda xatolik:", error);
+      });
+      setCredError("");
+      setCredSaved(true);
+      setTimeout(() => setCredSaved(false), 3000);
+    } catch (error) {
+      console.error("Admin parolini xeshlashda xatolik:", error);
+      setCredError("Parolni xavfsiz saqlab bo‘lmadi. Qayta urinib ko‘ring.");
+    } finally {
+      setCredentialsSaving(false);
+    }
   };
 
   const exportBackup = () => {
@@ -102,10 +115,16 @@ export default function Settings({
           customerId: customer.id,
         }))
       ),
-      customerAccounts,
+      customerAccounts: customerAccounts.map((account) => {
+        const { passwordHash, password, ...safeAccount } = account;
+        return safeAccount;
+      }),
       messages,
       shopName,
-      adminCredentials,
+      adminCredentials: {
+        name: adminCredentials?.name,
+        login: adminCredentials?.login,
+      },
     };
 
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
@@ -180,7 +199,6 @@ export default function Settings({
       )
     ) {
       setCustomers([]);
-      removeStorageItem(STORAGE_KEYS.customers);
       alert("Barcha ma'lumotlar tozalandi.");
     }
   };
@@ -193,6 +211,21 @@ export default function Settings({
       <Typography color="text.secondary" sx={{ mb: 3 }}>
         Admin xavfsizligi, do‘kon ma’lumotlari va zaxira nusxalar
       </Typography>
+
+      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
+        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 1 }}>
+          Ko‘rinish
+        </Typography>
+        <FormControlLabel
+          control={
+            <Switch
+              checked={darkMode}
+              onChange={(event) => setDarkMode?.(event.target.checked)}
+            />
+          }
+          label="Tungi rejim"
+        />
+      </Paper>
 
       {/* Admin login va paroli */}
       <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
@@ -213,13 +246,21 @@ export default function Settings({
           <TextField
             fullWidth
             type="password"
-            label="Admin parol"
+            label="Yangi admin parol (kamida 8 ta belgi)"
             value={newAdminPassword}
             onChange={(e) => setNewAdminPassword(e.target.value)}
+          />
+          <TextField
+            fullWidth
+            type="password"
+            label="Yangi parolni takrorlang"
+            value={confirmAdminPassword}
+            onChange={(e) => setConfirmAdminPassword(e.target.value)}
           />
           <Button
             variant="contained"
             onClick={handleSaveAdminCredentials}
+            disabled={credentialsSaving}
             sx={{
               alignSelf: "flex-start",
               bgcolor: "#173c2f",
@@ -228,7 +269,7 @@ export default function Settings({
               fontWeight: 700,
             }}
           >
-            Login va parolni saqlash
+            {credentialsSaving ? "Saqlanmoqda..." : "Login va parolni saqlash"}
           </Button>
         </Stack>
 
@@ -291,6 +332,10 @@ export default function Settings({
           Ma’lumotlaringizni kompyuteringizga yuklab oling yoki zaxiradan
           qayta tiklang.
         </Typography>
+        <Alert severity="info" sx={{ mb: 2 }}>
+          Xavfsizlik uchun admin va mijoz parollarining xeshlari JSON zaxiraga
+          kiritilmaydi. Tiklashda mavjud akkaunt parollari joriy qurilmadan saqlanadi.
+        </Alert>
 
         <Stack
           direction="row"

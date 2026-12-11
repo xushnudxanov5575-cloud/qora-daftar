@@ -1,6 +1,8 @@
+import { useMemo, useState } from "react";
 import {
   Box,
   Button,
+  Checkbox,
   Chip,
   IconButton,
   InputAdornment,
@@ -12,6 +14,8 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TablePagination,
+  TableSortLabel,
   TextField,
   Tooltip,
   Typography,
@@ -37,8 +41,60 @@ export default function DebtTable({
   onAddDebt,
   onEditCustomer,
   onDeleteCustomer,
+  onDeleteMany,
   onOpenProfile,
 }) {
+  const [sortBy, setSortBy] = useState("name");
+  const [sortDirection, setSortDirection] = useState("asc");
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const sortedCustomers = useMemo(() => {
+    return [...filteredCustomers].sort((a, b) => {
+      const left = sortBy === "debt" ? Number(a.debt || 0) : String(a[sortBy] || "");
+      const right = sortBy === "debt" ? Number(b.debt || 0) : String(b[sortBy] || "");
+      const result =
+        typeof left === "number"
+          ? left - right
+          : left.localeCompare(right, "uz", { sensitivity: "base" });
+      return sortDirection === "asc" ? result : -result;
+    });
+  }, [filteredCustomers, sortBy, sortDirection]);
+  const safePage = Math.min(page, Math.max(0, Math.ceil(sortedCustomers.length / rowsPerPage) - 1));
+  const visibleCustomers = sortedCustomers.slice(
+    safePage * rowsPerPage,
+    safePage * rowsPerPage + rowsPerPage
+  );
+  const visibleIds = visibleCustomers.map((customer) => String(customer.id));
+  const allVisibleSelected =
+    visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+
+  const toggleSort = (field) => {
+    if (sortBy === field) {
+      setSortDirection((direction) => (direction === "asc" ? "desc" : "asc"));
+    } else {
+      setSortBy(field);
+      setSortDirection(field === "debt" ? "desc" : "asc");
+    }
+  };
+
+  const toggleSelection = (id) => {
+    const key = String(id);
+    setSelectedIds((previous) =>
+      previous.includes(key) ? previous.filter((item) => item !== key) : [...previous, key]
+    );
+  };
+
+  const handleBulkDelete = () => {
+    const selected = selectedIds.filter((id) =>
+      filteredCustomers.some((customer) => String(customer.id) === id)
+    );
+    if (!selected.length) return;
+    if (!window.confirm(`${selected.length} ta mijozni o‘chirishni tasdiqlaysizmi?`)) return;
+    onDeleteMany?.(selected);
+    setSelectedIds([]);
+  };
+
   const countByStatus = {
     all: customers.length,
     active: activeDebtorCount,
@@ -60,7 +116,11 @@ export default function DebtTable({
             key={value}
             size="small"
             variant={filterStatus === value ? "contained" : "outlined"}
-            onClick={() => onFilterChange(value)}
+            onClick={() => {
+              onFilterChange(value);
+              setPage(0);
+              setSelectedIds([]);
+            }}
             sx={{
               borderRadius: 2.5,
               borderColor: value === "overdue" ? "#c62828" : "#1e5b3d",
@@ -89,7 +149,11 @@ export default function DebtTable({
         fullWidth
         placeholder="Ism (lotin/kirill) yoki telefon bo‘yicha qidiring..."
         value={search}
-        onChange={(event) => onSearchChange(event.target.value)}
+        onChange={(event) => {
+          onSearchChange(event.target.value);
+          setPage(0);
+          setSelectedIds([]);
+        }}
         sx={{
           mb: 2,
           "& .MuiInputBase-root": {
@@ -113,8 +177,18 @@ export default function DebtTable({
           },
         }}
       />
+      {selectedIds.length > 0 && (
+        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+          <Typography variant="body2" color="text.secondary">
+            {selectedIds.length} ta tanlandi
+          </Typography>
+          <Button size="small" color="error" onClick={handleBulkDelete}>
+            Tanlanganlarni o‘chirish
+          </Button>
+        </Stack>
+      )}
       <Stack spacing={1.25} sx={{ display: { xs: "flex", md: "none" } }}>
-        {filteredCustomers.map((customer) => {
+        {visibleCustomers.map((customer) => {
           const overdue = getCustomerDebtSummaries(customer).some(isDebtOverdue);
           return (
             <Paper
@@ -131,6 +205,12 @@ export default function DebtTable({
                 />
               )}
               <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "flex-start" }}>
+                <Checkbox
+                  size="small"
+                  checked={selectedIds.includes(String(customer.id))}
+                  onChange={() => toggleSelection(customer.id)}
+                  inputProps={{ "aria-label": `${customer.name}ni tanlash` }}
+                />
                 <Box sx={{ minWidth: 0 }}>
                   <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
                     {customer.name}
@@ -185,7 +265,7 @@ export default function DebtTable({
             </Paper>
           );
         })}
-        {filteredCustomers.length === 0 && (
+        {sortedCustomers.length === 0 && (
           <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>
             Qarzdor topilmadi
           </Typography>
@@ -195,14 +275,35 @@ export default function DebtTable({
         <Table>
           <TableHead>
             <TableRow>
-              <TableCell>Qarzdor</TableCell>
-              <TableCell>Telefon</TableCell>
-              <TableCell>Qolgan qarz</TableCell>
+              <TableCell padding="checkbox">
+                <Checkbox
+                  size="small"
+                  checked={allVisibleSelected}
+                  indeterminate={selectedIds.length > 0 && !allVisibleSelected}
+                  onChange={(event) => {
+                    if (event.target.checked) {
+                      setSelectedIds((previous) => [...new Set([...previous, ...visibleIds])]);
+                    } else {
+                      setSelectedIds((previous) => previous.filter((id) => !visibleIds.includes(id)));
+                    }
+                  }}
+                  inputProps={{ "aria-label": "Joriy sahifadagi mijozlarni tanlash" }}
+                />
+              </TableCell>
+              <TableCell>
+                <TableSortLabel active={sortBy === "name"} direction={sortBy === "name" ? sortDirection : "asc"} onClick={() => toggleSort("name")}>Qarzdor</TableSortLabel>
+              </TableCell>
+              <TableCell>
+                <TableSortLabel active={sortBy === "phone"} direction={sortBy === "phone" ? sortDirection : "asc"} onClick={() => toggleSort("phone")}>Telefon</TableSortLabel>
+              </TableCell>
+              <TableCell>
+                <TableSortLabel active={sortBy === "debt"} direction={sortBy === "debt" ? sortDirection : "desc"} onClick={() => toggleSort("debt")}>Qolgan qarz</TableSortLabel>
+              </TableCell>
               <TableCell align="right">Amallar</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {filteredCustomers.map((customer) => {
+            {visibleCustomers.map((customer) => {
               const overdue = getCustomerDebtSummaries(customer).some(isDebtOverdue);
               return (
                 <TableRow
@@ -211,6 +312,14 @@ export default function DebtTable({
                   onClick={() => onOpenProfile(customer)}
                   sx={{ cursor: "pointer", "&:hover": { backgroundColor: "#f0f7f3" } }}
                 >
+                  <TableCell padding="checkbox" onClick={(event) => event.stopPropagation()}>
+                    <Checkbox
+                      size="small"
+                      checked={selectedIds.includes(String(customer.id))}
+                      onChange={() => toggleSelection(customer.id)}
+                      inputProps={{ "aria-label": `${customer.name}ni tanlash` }}
+                    />
+                  </TableCell>
                   <TableCell><Typography fontWeight={700}>{customer.name}</Typography></TableCell>
                   <TableCell>{formatUzPhoneInput(customer.phone) || customer.phone}</TableCell>
                   <TableCell>
@@ -242,11 +351,25 @@ export default function DebtTable({
               );
             })}
             {filteredCustomers.length === 0 && (
-              <TableRow><TableCell colSpan={4} align="center">Qarzdor topilmadi</TableCell></TableRow>
+              <TableRow><TableCell colSpan={5} align="center">Qarzdor topilmadi</TableCell></TableRow>
             )}
           </TableBody>
         </Table>
       </TableContainer>
+      <TablePagination
+        component="div"
+        count={sortedCustomers.length}
+        page={safePage}
+        onPageChange={(_event, nextPage) => setPage(nextPage)}
+        rowsPerPage={rowsPerPage}
+        onRowsPerPageChange={(event) => {
+          setRowsPerPage(Number(event.target.value));
+          setPage(0);
+        }}
+        rowsPerPageOptions={[5, 10, 25, 50]}
+        labelRowsPerPage="Sahifadagi qatorlar:"
+        labelDisplayedRows={({ from, to, count }) => `${from}–${to} / ${count}`}
+      />
     </Paper>
   );
 }

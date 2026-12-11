@@ -12,11 +12,8 @@ import {
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
-import {
-  removeStorageItem,
-  STORAGE_KEYS,
-  writeJsonStorage,
-} from "../utils/storage";
+import { api } from "../services/api";
+import { STORAGE_KEYS } from "../utils/storage";
 
 export default function Account({
   userProfile,
@@ -38,7 +35,7 @@ export default function Account({
       phone.trim() !== ""
   );
 
-  const handleSaveProfile = () => {
+  const handleSaveProfile = async () => {
     const cleanName = name.trim();
     const cleanPhone = phone.trim();
 
@@ -54,15 +51,28 @@ export default function Account({
       updatedAt: getTodayISODate(),
     };
 
-    setUserProfile(updatedProfile);
-    writeJsonStorage(STORAGE_KEYS.userProfile, updatedProfile);
+    try {
+      await api.migrateLegacyStorage();
+      await api.set(STORAGE_KEYS.userProfile, updatedProfile);
+      setUserProfile(updatedProfile);
+    } catch (storageError) {
+      console.error("Profilni IndexedDB’da saqlashda xatolik:", storageError);
+      setError("Profilni saqlab bo‘lmadi. Qayta urinib ko‘ring.");
+      return;
+    }
     setError("");
     setMessage("Profil ma’lumotlari saqlandi!");
   };
 
-  const handleClearProfile = () => {
-    setUserProfile(null);
-    removeStorageItem(STORAGE_KEYS.userProfile);
+  const handleClearProfile = async () => {
+    try {
+      await api.delete(STORAGE_KEYS.userProfile);
+      setUserProfile(null);
+    } catch (storageError) {
+      console.error("Profilni IndexedDB’dan o‘chirishda xatolik:", storageError);
+      setError("Profilni tozalab bo‘lmadi. Qayta urinib ko‘ring.");
+      return;
+    }
     setName("");
     setPhone("");
     setNote("");

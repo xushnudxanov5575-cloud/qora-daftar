@@ -17,6 +17,14 @@ export default function PhoneField({
 
   const handleInputChange = (event) => {
     const raw = event?.target ? event.target.value : String(event || "");
+    const digits = raw.replace(/\D/g, "");
+    const hasCountryPrefix = digits.startsWith("998");
+    if (
+      digits.length > 9 &&
+      !(hasCountryPrefix && digits.length === 12)
+    ) {
+      return;
+    }
     const formatted = formatUzLocalInput(raw);
     onChange?.(formatted);
   };
@@ -45,3 +53,4 @@ export default function PhoneField({
     />
   );
 }
+  // git commit -m "Yangilik yoki o‘zgarish tavsifi"

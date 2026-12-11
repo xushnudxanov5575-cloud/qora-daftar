@@ -52,23 +52,62 @@ export function isValidUzPhone(value = "") {
   return Boolean(normalizeUzPhoneDigits(value));
 }
 
-export function encodeSecret(secret = "") {
-  const raw = String(secret ?? "");
-  try {
-    const bytes = new TextEncoder().encode(raw);
-    let binary = "";
-    for (let i = 0; i < bytes.length; i += 1) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
-  } catch {
-    return raw;
+const SECRET_HASH_PREFIX = "pbkdf2-sha256";
+const SECRET_HASH_ITERATIONS = 310_000;
+export const LEGACY_DEFAULT_ADMIN_SECRET = "YWRtaW4xMjM=";
+
+function encodeBytes(bytes) {
+  let binary = "";
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary);
+}
+
+function decodeBytes(encoded) {
+  const binary = atob(encoded);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+export async function encodeSecret(secret = "") {
+  if (!globalThis.crypto?.subtle || !globalThis.crypto?.getRandomValues) {
+    throw new Error("Parolni xavfsiz xeshlash uchun Web Crypto API talab qilinadi");
   }
+
+  const salt = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const inputKey = await globalThis.crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(String(secret ?? "")),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const derivedBits = await globalThis.crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt,
+      iterations: SECRET_HASH_ITERATIONS,
+    },
+    inputKey,
+    256
+  );
+
+  return [
+    SECRET_HASH_PREFIX,
+    SECRET_HASH_ITERATIONS,
+    encodeBytes(salt),
+    encodeBytes(new Uint8Array(derivedBits)),
+  ].join("$");
+}
+
+export function isHashedSecret(secret = "") {
+  return String(secret).startsWith(`${SECRET_HASH_PREFIX}$`);
 }
 
 export function decodeSecret(encoded = "") {
   const raw = String(encoded ?? "");
-  if (!raw) return "";
+  if (!raw || isHashedSecret(raw)) return "";
   try {
     const binary = atob(raw);
     const bytes = new Uint8Array(binary.length);
@@ -81,15 +120,56 @@ export function decodeSecret(encoded = "") {
   }
 }
 
-export function verifySecret(inputSecret = "", storedSecret = "") {
+export async function verifySecret(inputSecret = "", storedSecret = "") {
   const plainInput = String(inputSecret ?? "").trim();
   const stored = String(storedSecret ?? "").trim();
   if (!plainInput || !stored) return false;
 
-  const encodedInput = encodeSecret(plainInput);
-  return (
-    stored === encodedInput ||
-    stored === plainInput ||
-    decodeSecret(stored) === plainInput
-  );
+  if (isHashedSecret(stored)) {
+    const [, iterationsText, saltText, hashText] = stored.split("$");
+    const iterations = Number(iterationsText);
+    if (
+      !Number.isInteger(iterations) ||
+      iterations < 100_000 ||
+      iterations > 1_000_000 ||
+      !saltText ||
+      !hashText
+    ) {
+      return false;
+    }
+
+    try {
+      const inputKey = await globalThis.crypto.subtle.importKey(
+        "raw",
+        new TextEncoder().encode(plainInput),
+        "PBKDF2",
+        false,
+        ["deriveBits"]
+      );
+      const expected = decodeBytes(hashText);
+      const actual = new Uint8Array(
+        await globalThis.crypto.subtle.deriveBits(
+          {
+            name: "PBKDF2",
+            hash: "SHA-256",
+            salt: decodeBytes(saltText),
+            iterations,
+          },
+          inputKey,
+          expected.length * 8
+        )
+      );
+      if (actual.length !== expected.length) return false;
+      let difference = 0;
+      for (let index = 0; index < actual.length; index += 1) {
+        difference |= actual[index] ^ expected[index];
+      }
+      return difference === 0;
+    } catch (error) {
+      console.error("Parol xeshini tekshirishda xatolik:", error);
+      return false;
+    }
+  }
+
+  return stored === plainInput || decodeSecret(stored) === plainInput;
 }

@@ -7,9 +7,14 @@ import {
   Paper,
   Button,
   Stack,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   TextField,
   Alert,
   Divider,
+  Snackbar,
 } from "@mui/material";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -27,6 +32,7 @@ import {
   getCustomerDebtSummaries,
 } from "../utils/debtUtils";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
+import { parsePositiveAmount } from "../utils/validation";
 
 export default function CustomerProfile({
   customers,
@@ -48,6 +54,10 @@ export default function CustomerProfile({
   const [payingDebt, setPayingDebt] = useState(null);
   const [receiptTarget, setReceiptTarget] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [deletingHistoryItem, setDeletingHistoryItem] = useState(null);
+  const [undoSnapshot, setUndoSnapshot] = useState(null);
+  const [undoSnackbarOpen, setUndoSnackbarOpen] = useState(false);
+  const [undoSnackbarKey, setUndoSnackbarKey] = useState(0);
 
   const [chatText, setChatText] = useState("");
 
@@ -89,6 +99,10 @@ export default function CustomerProfile({
   };
 
   const handlePayment = (numericPay, paymentNote) => {
+    const safeAmount = parsePositiveAmount(numericPay);
+    if (!safeAmount) {
+      return "To‘lov summasi musbat butun va 1 trillion so‘mdan oshmagan bo‘lishi kerak";
+    }
     const targetDebt = payingDebt
       ? debtSummaries.find((item) => String(item.id) === String(payingDebt.id))
       : null;
@@ -96,7 +110,7 @@ export default function CustomerProfile({
       ? Math.min(targetDebt.remainingAmount, Number(customer.debt || 0))
       : Number(customer.debt || 0);
 
-    if (numericPay > availableAmount) {
+    if (safeAmount > availableAmount) {
       return "To‘lov summasi qolgan qarzdan katta bo‘lmasligi kerak";
     }
 
@@ -104,7 +118,7 @@ export default function CustomerProfile({
     const paymentEntries = [];
     const paidByDebt = new Map();
     const remainingByDebt = new Map();
-    let remainingPayment = numericPay;
+    let remainingPayment = safeAmount;
     const paymentTargets = targetDebt ? [targetDebt] : debtSummaries;
 
     paymentTargets.forEach((debt) => {
@@ -139,7 +153,7 @@ export default function CustomerProfile({
         item.id === customer.id
           ? {
               ...item,
-              debt: Number(item.debt || 0) - numericPay,
+              debt: Number(item.debt || 0) - safeAmount,
               history: [
                 ...paymentEntries,
                 ...(item.history || []).map((historyItem) =>
@@ -165,14 +179,14 @@ export default function CustomerProfile({
       )
     );
 
-    onNotify?.(`${customer.name} dan ${formatMoney(numericPay)} to‘lov qabul qilindi`);
+    onNotify?.(`${customer.name} dan ${formatMoney(safeAmount)} to‘lov qabul qilindi`);
     setPayOpen(false);
     setPayingDebt(null);
     return null;
   };
 
   // Tarixdagi yozuvni o'chirish va qarz balansini qayta hisoblash
-  const handleDeleteHistoryItem = (historyItem) => {
+  const deleteHistoryItem = (historyItem) => {
     const amt = Number(historyItem.amount || 0);
     const isPayment = historyItem.type === "payment";
     const deletedDebt = isPayment
@@ -182,8 +196,7 @@ export default function CustomerProfile({
         );
     const debtAmountToRemove = deletedDebt?.remainingAmount ?? amt;
 
-    setCustomers((previousCustomers) =>
-      previousCustomers.map((item) => {
+    const updatedCustomers = customers.map((item) => {
         if (item.id !== customer.id) return item;
         const filteredHistory = (item.history || []).filter(
           (historyItem.type === "debt"
@@ -222,10 +235,23 @@ export default function CustomerProfile({
           debt: adjustedDebt,
           history: nextHistory,
         };
-      })
-    );
+      });
 
+    setUndoSnapshot(customers);
+    setUndoSnackbarKey(Date.now());
+    setUndoSnackbarOpen(true);
+    setCustomers(updatedCustomers);
     onNotify?.("Tarix yozuvi o‘chirildi va balans yangilandi");
+  };
+
+  const handleDeleteHistoryItem = (historyItem) => {
+    setDeletingHistoryItem(historyItem);
+  };
+
+  const handleUndoDelete = () => {
+    if (undoSnapshot) setCustomers(undoSnapshot);
+    setUndoSnapshot(null);
+    setUndoSnackbarOpen(false);
   };
 
   const handleSendAdminMessage = () => {
@@ -476,6 +502,38 @@ export default function CustomerProfile({
         onReceipt={(debt) => setReceiptTarget({ debt, payments: debt.paymentHistory || [], printedAt: new Date().toLocaleDateString("uz-UZ") })}
         onDelete={handleDeleteHistoryItem}
       />
+      <Dialog
+        open={Boolean(deletingHistoryItem)}
+        onClose={() => setDeletingHistoryItem(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle fontWeight={800}>Tarix yozuvini o‘chirish</DialogTitle>
+        <DialogContent>
+          <Typography>
+            “{deletingHistoryItem?.title || (deletingHistoryItem?.type === "payment" ? "To‘lov" : "Qarz")}”
+            yozuvini o‘chirishni tasdiqlaysizmi?
+          </Typography>
+          <Alert severity="warning" sx={{ mt: 2 }}>
+            Qarz qoldig‘i va unga bog‘liq to‘lovlar qayta hisoblanadi.
+          </Alert>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setDeletingHistoryItem(null)}>
+            Bekor qilish
+          </Button>
+          <Button
+            color="error"
+            variant="contained"
+            onClick={() => {
+              deleteHistoryItem(deletingHistoryItem);
+              setDeletingHistoryItem(null);
+            }}
+          >
+            O‘chirish
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <DebtForm
         key={String(debtOpen) + "-" + customer.id}
@@ -503,6 +561,28 @@ export default function CustomerProfile({
         totalPaid={(customer.history || []).filter((entry) => entry.type === "payment").reduce((sum, entry) => sum + Number(entry.amount || 0), 0)}
         onClose={() => setReceiptTarget(null)}
       />
+      <Snackbar
+        key={undoSnackbarKey}
+        open={undoSnackbarOpen}
+        autoHideDuration={5000}
+        onClose={() => {
+          setUndoSnackbarOpen(false);
+          setUndoSnapshot(null);
+        }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          severity="info"
+          variant="filled"
+          action={
+            <Button color="inherit" size="small" onClick={handleUndoDelete}>
+              Bekor qilish
+            </Button>
+          }
+        >
+          Yozuv o‘chirildi
+        </Alert>
+      </Snackbar>
     </Box>
   );
 }

@@ -4,8 +4,11 @@ import assert from "node:assert/strict";
 import {
   formatUzLocalInput,
   hasDuplicateUzPhone,
+  isHashedSecret,
   isValidUzPhone,
   normalizeUzPhoneDigits,
+  encodeSecret,
+  verifySecret,
 } from "./textHelpers.js";
 
 describe("Uzbek phone normalization", () => {
@@ -14,6 +17,23 @@ describe("Uzbek phone normalization", () => {
     assert.equal(normalizeUzPhoneDigits("+998 (90) 123-45-67"), "901234567");
     assert.equal(formatUzLocalInput("+998 (90) 123-45-67"), "90 123 45 67");
     assert.equal(formatUzLocalInput("998"), "");
+  });
+
+  describe("password storage", () => {
+    it("uses salted PBKDF2 hashes and verifies them", async () => {
+      const firstHash = await encodeSecret("strong passphrase");
+      const secondHash = await encodeSecret("strong passphrase");
+
+      assert.equal(isHashedSecret(firstHash), true);
+      assert.notEqual(firstHash, secondHash);
+      assert.equal(await verifySecret("strong passphrase", firstHash), true);
+      assert.equal(await verifySecret("wrong", firstHash), false);
+    });
+
+    it("continues accepting legacy base64 values for migration", async () => {
+      assert.equal(await verifySecret("admin123", "YWRtaW4xMjM="), true);
+      assert.equal(await verifySecret("different", "YWRtaW4xMjM="), false);
+    });
   });
 
   it("rejects incomplete or extra digits instead of silently truncating", () => {

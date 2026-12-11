@@ -24,6 +24,7 @@ import PhoneField from "../components/PhoneField";
 import StatsCards from "../components/StatsCards";
 import DebtForm from "../components/DebtForm";
 import DebtTable from "../components/DebtTable";
+import DueReminderBanner from "../components/DueReminderBanner";
 import {
   formatUzPhoneInput,
   hasDuplicateUzPhone,
@@ -35,11 +36,7 @@ import {
   normalizeSearchText,
 } from "../utils/debtUtils";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
-import {
-  readJsonStorage,
-  readTextStorage,
-  STORAGE_KEYS,
-} from "../utils/storage";
+import { parsePositiveAmount } from "../utils/validation";
 
 export default function Dashboard({
   customers,
@@ -48,6 +45,10 @@ export default function Dashboard({
   editCustomer,
   deleteCustomer,
   onRestoreBackup,
+  customerAccounts = [],
+  messages = [],
+  shopName = "Qora Daftar",
+  adminCredentials,
 }) {
   const navigate = useNavigate();
 
@@ -141,14 +142,16 @@ export default function Dashboard({
 
   const handleSaveQuickDebt = (debtData) => {
     if (!debtCustomer) return;
+    const amount = parsePositiveAmount(debtData.amount);
+    if (!amount) return;
     const newDebtRecord = {
       id: Date.now(),
       type: "debt",
       title: debtData.productName,
-      amount: debtData.amount,
-      originalAmount: debtData.amount,
+      amount,
+      originalAmount: amount,
       paidAmount: 0,
-      remainingAmount: debtData.amount,
+      remainingAmount: amount,
       status: "active",
       quantity: debtData.quantity,
       note: debtData.note,
@@ -161,7 +164,7 @@ export default function Dashboard({
         customer.id === debtCustomer.id
           ? {
               ...customer,
-              debt: Number(customer.debt || 0) + debtData.amount,
+              debt: Number(customer.debt || 0) + amount,
               history: [newDebtRecord, ...(customer.history || [])],
             }
           : customer
@@ -312,10 +315,16 @@ export default function Dashboard({
           customerId: customer.id,
         }))
       ),
-      customerAccounts: readJsonStorage(STORAGE_KEYS.customerAccounts, []),
-      messages: readJsonStorage(STORAGE_KEYS.messages, []),
-      shopName: readTextStorage(STORAGE_KEYS.shopName, "Qora Daftar"),
-      adminCredentials: readJsonStorage(STORAGE_KEYS.adminCredentials, null),
+      customerAccounts: customerAccounts.map((account) => {
+        const { passwordHash, password, ...safeAccount } = account;
+        return safeAccount;
+      }),
+      messages,
+      shopName,
+      adminCredentials: {
+        name: adminCredentials?.name,
+        login: adminCredentials?.login,
+      },
     };
 
     const blob = new Blob([JSON.stringify(backup, null, 2)], {
@@ -453,6 +462,7 @@ export default function Dashboard({
         </Stack>
       </Box>
 
+      <DueReminderBanner customers={customers} />
       <StatsCards customers={customers} />
 
       {/* Zaxira nusxasi */}
@@ -509,6 +519,9 @@ export default function Dashboard({
         >
           Zaxira faylida barcha qarzdorlar, qarzlar va to‘lovlar tarixi saqlanadi.
         </Typography>
+        <Alert severity="info" sx={{ mt: 1.5 }}>
+          Admin va mijoz parollarining xeshlari xavfsizlik uchun zaxiraga kiritilmaydi.
+        </Alert>
       </Paper>
 
       <DebtTable
@@ -523,6 +536,14 @@ export default function Dashboard({
         onAddDebt={openAddDebtDialog}
         onEditCustomer={openEditDialog}
         onDeleteCustomer={openDeleteDialog}
+        onDeleteMany={(customerIds) =>
+          customerIds.forEach((id) => {
+            const customer = customers.find(
+              (item) => String(item.id) === String(id)
+            );
+            if (customer) deleteCustomer(customer.id);
+          })
+        }
         onOpenProfile={(customer) => navigate(`/customers/${customer.id}`)}
       />
 

@@ -9,6 +9,10 @@ import {
   Alert,
   Chip,
   Divider,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
 import {
@@ -16,6 +20,8 @@ import {
   extractUzLocalDigits,
   formatUzPhoneInput,
   isValidUzPhone,
+  isHashedSecret,
+  LEGACY_DEFAULT_ADMIN_SECRET,
   normalizeText,
   verifySecret,
 } from "../utils/textHelpers";
@@ -27,6 +33,9 @@ export default function EntryGate({
   onRegisterCustomer,
   onLoginCustomer,
   onLoginAdmin,
+  onUpdateAdminCredentials,
+  onMigrateAdminPassword,
+  onMigrateCustomerPassword,
   adminCredentials = { login: "admin", passwordHash: "" },
 }) {
   const [roleTab, setRoleTab] = useState("customer");
@@ -44,8 +53,15 @@ export default function EntryGate({
   const [adminLogin, setAdminLogin] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminError, setAdminError] = useState("");
+  const [changeDefaultPasswordOpen, setChangeDefaultPasswordOpen] =
+    useState(false);
+  const [pendingAdminProfile, setPendingAdminProfile] = useState(null);
+  const [newAdminPassword, setNewAdminPassword] = useState("");
+  const [confirmAdminPassword, setConfirmAdminPassword] = useState("");
+  const [passwordChangeError, setPasswordChangeError] = useState("");
+  const [passwordChangeLoading, setPasswordChangeLoading] = useState(false);
 
-  const handleCustomerLogin = () => {
+  const handleCustomerLogin = async () => {
     const targetLocal = extractUzLocalDigits(loginPhone);
     const cleanPass = String(loginPassword || "").trim();
 
@@ -66,8 +82,19 @@ export default function EntryGate({
     }
 
     const storedSecret = found.passwordHash || found.password || "";
-    if (!cleanPass || !verifySecret(cleanPass, storedSecret)) {
-      setCustomerError("Parol noto‘g‘ri kiritildi");
+    try {
+      if (!cleanPass || !(await verifySecret(cleanPass, storedSecret))) {
+        setCustomerError("Parol noto‘g‘ri kiritildi");
+        return;
+      }
+
+      if (!isHashedSecret(storedSecret)) {
+        const passwordHash = await encodeSecret(cleanPass);
+        onMigrateCustomerPassword?.(found.id, passwordHash);
+      }
+    } catch (error) {
+      console.error("Mijoz parolini tekshirishda xatolik:", error);
+      setCustomerError("Parolni xavfsiz tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
       return;
     }
 
@@ -81,7 +108,7 @@ export default function EntryGate({
     });
   };
 
-  const handleCustomerRegister = () => {
+  const handleCustomerRegister = async () => {
     const cleanName = String(regName || "").trim();
     const formattedPhone = formatUzPhoneInput(regPhone);
     const cleanPass = String(regPassword || "").trim();
@@ -94,8 +121,8 @@ export default function EntryGate({
       setCustomerError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
       return;
     }
-    if (!cleanPass || cleanPass.length < 4) {
-      setCustomerError("Kamida 4 ta belgidan iborat parol o‘rnating");
+    if (!cleanPass || cleanPass.length < 8) {
+      setCustomerError("Kamida 8 ta belgidan iborat parol o‘rnating");
       return;
     }
 
@@ -110,12 +137,21 @@ export default function EntryGate({
       return;
     }
 
+    let passwordHash;
+    try {
+      passwordHash = await encodeSecret(cleanPass);
+    } catch (error) {
+      console.error("Mijoz parolini xeshlashda xatolik:", error);
+      setCustomerError("Parolni xavfsiz saqlab bo‘lmadi. Qayta urinib ko‘ring.");
+      return;
+    }
+
     const newAccount = {
       id: Date.now(),
       role: "customer",
       name: cleanName,
       phone: formattedPhone,
-      passwordHash: encodeSecret(cleanPass),
+      passwordHash,
       address: String(regAddress || "").trim(),
       createdAt: getTodayISODate(),
     };
@@ -124,7 +160,7 @@ export default function EntryGate({
     onRegisterCustomer?.(newAccount);
   };
 
-  const handleAdminSubmit = () => {
+  const handleAdminSubmit = async () => {
     const cleanLogin = normalizeText(adminLogin);
     const cleanPass = String(adminPassword || "").trim();
 
@@ -137,10 +173,17 @@ export default function EntryGate({
     const expectedSecret =
       adminCredentials?.passwordHash ||
       adminCredentials?.password ||
-      encodeSecret("admin123");
+      LEGACY_DEFAULT_ADMIN_SECRET;
 
     const loginOk = cleanLogin === expectedLogin;
-    const passOk = verifySecret(cleanPass, expectedSecret);
+    let passOk = false;
+    try {
+      passOk = await verifySecret(cleanPass, expectedSecret);
+    } catch (error) {
+      console.error("Admin parolini tekshirishda xatolik:", error);
+      setAdminError("Parolni tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
+      return;
+    }
 
     if (!loginOk || !passOk) {
       setAdminError("Admin login yoki parol noto‘g‘ri");
@@ -148,12 +191,63 @@ export default function EntryGate({
     }
 
     setAdminError("");
-    onLoginAdmin?.({
+    const adminProfile = {
       id: "admin",
       role: "admin",
       name: adminCredentials?.name || "Do‘kon Admini",
       login: String(adminLogin || "").trim(),
-    });
+    };
+
+    if (cleanPass === "admin123") {
+      setPendingAdminProfile(adminProfile);
+      setChangeDefaultPasswordOpen(true);
+      return;
+    }
+
+    try {
+      if (!isHashedSecret(expectedSecret)) {
+        const passwordHash = await encodeSecret(cleanPass);
+        onMigrateAdminPassword?.(passwordHash);
+      }
+    } catch (error) {
+      console.error("Admin parolini xavfsiz formatga o‘tkazishda xatolik:", error);
+      setAdminError("Parolni xavfsiz yangilab bo‘lmadi. Qayta urinib ko‘ring.");
+      return;
+    }
+    onLoginAdmin?.(adminProfile);
+  };
+
+  const handleChangeDefaultPassword = async () => {
+    const cleanNewPassword = newAdminPassword.trim();
+    if (cleanNewPassword.length < 8) {
+      setPasswordChangeError("Yangi parol kamida 8 ta belgidan iborat bo‘lsin");
+      return;
+    }
+    if (cleanNewPassword === "admin123") {
+      setPasswordChangeError("Standart paroldan boshqa parol tanlang");
+      return;
+    }
+    if (cleanNewPassword !== confirmAdminPassword.trim()) {
+      setPasswordChangeError("Yangi parollar mos kelmadi");
+      return;
+    }
+
+    setPasswordChangeLoading(true);
+    try {
+      const passwordHash = await encodeSecret(cleanNewPassword);
+      await onUpdateAdminCredentials?.({
+        ...adminCredentials,
+        passwordHash,
+      });
+      setChangeDefaultPasswordOpen(false);
+      setPasswordChangeError("");
+      onLoginAdmin?.(pendingAdminProfile);
+    } catch (error) {
+      console.error("Admin parolini yangilashda xatolik:", error);
+      setPasswordChangeError("Parolni saqlab bo‘lmadi. Qayta urinib ko‘ring.");
+    } finally {
+      setPasswordChangeLoading(false);
+    }
   };
 
   const handleRoleChange = (nextRole) => {
@@ -363,8 +457,8 @@ export default function EntryGate({
                 <TextField
                   fullWidth
                   type="password"
-                  label="Parol o‘rnating (kamida 4 ta belgi)"
-                  placeholder="Masalan: 1122"
+                  label="Parol o‘rnating (kamida 8 ta belgi)"
+                  placeholder="Kamida 8 ta belgi"
                   value={regPassword}
                   onChange={(e) => {
                     setRegPassword(e.target.value);
@@ -459,6 +553,57 @@ export default function EntryGate({
           </Box>
         )}
       </Paper>
+      <Dialog
+        open={changeDefaultPasswordOpen}
+        onClose={() => {}}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle fontWeight={800}>Standart parolni o‘zgartiring</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            Xavfsizlik uchun admin123 paroli bilan tizimga kirishni davom
+            ettirishdan oldin yangi parol o‘rnating.
+          </Alert>
+          <TextField
+            fullWidth
+            type="password"
+            label="Yangi admin paroli"
+            value={newAdminPassword}
+            onChange={(event) => {
+              setNewAdminPassword(event.target.value);
+              setPasswordChangeError("");
+            }}
+            sx={{ mb: 2 }}
+          />
+          <TextField
+            fullWidth
+            type="password"
+            label="Yangi parolni takrorlang"
+            value={confirmAdminPassword}
+            onChange={(event) => {
+              setConfirmAdminPassword(event.target.value);
+              setPasswordChangeError("");
+            }}
+          />
+          {passwordChangeError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {passwordChangeError}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 3, pt: 0 }}>
+          <Button
+            fullWidth
+            variant="contained"
+            onClick={handleChangeDefaultPassword}
+            disabled={passwordChangeLoading}
+            sx={{ bgcolor: "#173c2f" }}
+          >
+            {passwordChangeLoading ? "Saqlanmoqda..." : "Parolni saqlash"}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 }
