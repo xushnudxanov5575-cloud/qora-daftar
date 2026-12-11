@@ -53,6 +53,11 @@ export default function HistoryDialog({
                     Sana: {formatDate(debt.date)}
                     {debt.dueDate ? ` · Qaytarish: ${formatDate(debt.dueDate)}` : ""}
                   </Typography>
+                  {debt.items?.map((item, index) => (
+                    <Typography key={`${debt.id}-item-${index}`} variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                      {item.name} · {item.quantity} × {formatMoney(item.unitPrice)} = {formatMoney(item.total)}
+                    </Typography>
+                  ))}
                 </Box>
                 <Chip
                   size="small"
@@ -147,6 +152,15 @@ export default function HistoryDialog({
                               {overdue && <Chip size="small" color="error" label="Muddati o‘tgan" />}
                             </Stack>
                           )}
+                          {debt.items?.map((product, index) => (
+                            <Typography
+                              key={`${debt.id}-item-${index}`}
+                              variant="caption"
+                              color="text.secondary"
+                            >
+                              {product.name} · {product.quantity} × {formatMoney(product.unitPrice)} = {formatMoney(product.total)}
+                            </Typography>
+                          ))}
                           {debt.paymentHistory?.map((payment) => (
                             <Typography key={payment.id} variant="caption" color="text.secondary">
                               To‘lov: {formatDate(payment.date)} · {formatMoney(payment.amount)}

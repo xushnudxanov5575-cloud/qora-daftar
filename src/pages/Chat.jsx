@@ -11,8 +11,7 @@ import {
   Alert,
 } from "@mui/material";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
-import { api } from "../services/api";
-import { STORAGE_KEYS } from "../utils/storage";
+import { api, STORAGE_KEYS } from "../utils/storage";
 
 const initialMessages = [
   {

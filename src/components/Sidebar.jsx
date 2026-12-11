@@ -11,10 +11,9 @@ import {
 } from "@mui/material";
 
 const adminMenuItems = [
-  { label: "Bosh sahifa", path: "/", badge: null },
-  { label: "Qarzdorlar", path: "/customers", badge: "count" },
-  { label: "Profillar", path: "/profiles", badge: null },
-  { label: "Statistika", path: "/analytics", badge: null },
+  { label: "Qarzlar", path: "/", badge: "count" },
+  { label: "Mijozlar", path: "/customers", badge: null },
+  { label: "Hisobotlar", path: "/analytics", badge: null },
   { label: "Sozlamalar", path: "/settings", badge: null },
 ];
 

@@ -397,6 +397,15 @@ export default function CustomerPortal({
                               Sana: {debt.date || "—"}
                               {debt.dueDate ? ` · Qaytarish: ${debt.dueDate}` : ""}
                             </Typography>
+                            {debt.items?.map((item, index) => (
+                              <Typography
+                                key={`${debt.id}-item-${index}`}
+                                variant="body2"
+                                color="text.secondary"
+                              >
+                                {item.name} · {item.quantity} × {formatMoney(item.unitPrice)} = {formatMoney(item.total)}
+                              </Typography>
+                            ))}
                           </Box>
                           <Stack
                             direction="row"

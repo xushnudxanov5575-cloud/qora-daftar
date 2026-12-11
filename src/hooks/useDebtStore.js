@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer } from "react";
 
-import { api } from "../services/api.js";
-import { getCustomerDebtSummaries, normalizeDebtRecord } from "../utils/debtUtils";
-import { mergeAccountsIntoCustomers } from "../utils/customerUtils";
-import { STORAGE_KEYS } from "../utils/storage";
+import { api, STORAGE_KEYS } from "../utils/storage.js";
+import {
+  getCustomerDebtSummaries,
+  normalizeDebtRecord,
+} from "../utils/debtUtils.js";
+import { mergeAccountsIntoCustomers } from "../utils/customerUtils.js";
 
 export function normalizeCustomerRecords(customers = []) {
   if (!Array.isArray(customers)) return [];
@@ -40,24 +42,48 @@ async function loadInitialCustomers(initialCustomers) {
   );
 }
 
+export function debtStoreReducer(state, action) {
+  switch (action.type) {
+    case "hydrate":
+      return { customers: action.customers, ready: true, error: "" };
+    case "loadError":
+      return { ...state, ready: true, error: action.error };
+    case "setCustomers": {
+      const nextCustomers =
+        typeof action.customers === "function"
+          ? action.customers(state.customers)
+          : action.customers;
+      return {
+        ...state,
+        customers: normalizeCustomerRecords(nextCustomers),
+      };
+    }
+    default:
+      return state;
+  }
+}
+
 export default function useDebtStore({ initialCustomers }) {
-  const [customersState, setCustomersState] = useState(initialCustomers);
-  const [storeReady, setStoreReady] = useState(false);
-  const [storeError, setStoreError] = useState("");
+  const [state, dispatch] = useReducer(debtStoreReducer, {
+    customers: initialCustomers,
+    ready: false,
+    error: "",
+  });
 
   useEffect(() => {
     let cancelled = false;
     loadInitialCustomers(initialCustomers)
       .then((loadedCustomers) => {
         if (cancelled) return;
-        setCustomersState(loadedCustomers);
-        setStoreReady(true);
+        dispatch({ type: "hydrate", customers: loadedCustomers });
       })
       .catch((error) => {
         console.error("Qarzlar IndexedDB’dan yuklanmadi:", error);
         if (!cancelled) {
-          setStoreError(error.message || "Qarzlarni yuklab bo‘lmadi");
-          setStoreReady(true);
+          dispatch({
+            type: "loadError",
+            error: error.message || "Qarzlarni yuklab bo‘lmadi",
+          });
         }
       });
 
@@ -67,21 +93,20 @@ export default function useDebtStore({ initialCustomers }) {
   }, [initialCustomers]);
 
   const setCustomers = useCallback((nextCustomers) => {
-    setCustomersState((previousCustomers) => {
-      const next =
-        typeof nextCustomers === "function"
-          ? nextCustomers(previousCustomers)
-          : nextCustomers;
-      return normalizeCustomerRecords(next);
-    });
+    dispatch({ type: "setCustomers", customers: nextCustomers });
   }, []);
 
   useEffect(() => {
-    if (!storeReady || storeError) return;
-    api.set(STORAGE_KEYS.customers, customersState).catch((error) => {
+    if (!state.ready || state.error) return;
+    api.set(STORAGE_KEYS.customers, state.customers).catch((error) => {
       console.error("Qarzlarni IndexedDB’da saqlab bo‘lmadi:", error);
     });
-  }, [customersState, storeError, storeReady]);
+  }, [state.customers, state.error, state.ready]);
 
-  return { customers: customersState, setCustomers, storeReady, storeError };
+  return {
+    customers: state.customers,
+    setCustomers,
+    storeReady: state.ready,
+    storeError: state.error,
+  };
 }

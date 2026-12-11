@@ -1,7 +1,7 @@
 import {
   extractUzLocalDigits,
   formatUzPhoneInput,
-} from "./textHelpers";
+} from "./textHelpers.js";
 
 export function mergeAccountsIntoCustomers(baseCustomers, accounts) {
   const result = Array.isArray(baseCustomers) ? [...baseCustomers] : [];

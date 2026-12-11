@@ -32,12 +32,10 @@ import {
 } from "./utils/textHelpers";
 import { mergeAccountsIntoCustomers } from "./utils/customerUtils";
 import useDebtStore from "./hooks/useDebtStore";
-import {
-  STORAGE_KEYS,
-} from "./utils/storage";
-import { api } from "./services/api";
+import { api, STORAGE_KEYS } from "./utils/storage";
 import { getTodayISODate } from "./utils/formatters";
 import { parsePositiveAmount } from "./utils/validation";
+import { logActivity } from "./utils/auditLog";
 import {
   loadCloudState,
   saveCloudState,
@@ -130,7 +128,11 @@ function App() {
   const [darkMode, setDarkMode] = useState(false);
   const [storageReady, setStorageReady] = useState(false);
   const [storageError, setStorageError] = useState("");
-  const [storageWriteError, setStorageWriteError] = useState("");
+  const [toast, setToast] = useState({
+    open: false,
+    message: "",
+    severity: "success",
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -186,9 +188,11 @@ function App() {
       if (!storageReady) return;
       api.set(key, value).catch((error) => {
         console.error(`${label} IndexedDB’da saqlanmadi:`, error);
-        setStorageWriteError(
-          `${label} saqlanmadi. Ma’lumot yo‘qolmasligi uchun sahifani yopmang.`
-        );
+        setToast({
+          open: true,
+          message: `${label} saqlanmadi. Ma’lumot yo‘qolmasligi uchun sahifani yopmang.`,
+          severity: "error",
+        });
       });
     },
     [storageReady]
@@ -223,19 +227,9 @@ function App() {
     [darkMode]
   );
 
-  const [toast, setToast] = useState({
-    open: false,
-    message: "",
-    severity: "success",
-  });
-
   const notify = (message, severity = "success") => {
     setToast({ open: true, message, severity });
   };
-
-  useEffect(() => {
-    if (storageWriteError) notify(storageWriteError, "error");
-  }, [storageWriteError]);
 
   const { customers, setCustomers, storeReady, storeError } = useDebtStore({
     initialCustomers,
@@ -395,6 +389,11 @@ function App() {
     delete safeAccount.password;
     setAuthUser(safeAccount);
     notify(`Xush kelibsiz, ${accountWithFormattedPhone.name}!`);
+    void logActivity(
+      "Mijoz akkaunti yaratildi",
+      { customerName: accountWithFormattedPhone.name },
+      accountWithFormattedPhone.name
+    );
   };
 
   const handleUpdateCustomerAccount = async (updatedAccount) => {
@@ -429,6 +428,10 @@ function App() {
     }
 
     const cleanPassword = String(updatedAccount.password || "").trim();
+    if (cleanPassword && cleanPassword.length < 8) {
+      notify("Parol kamida 8 ta belgidan iborat bo‘lishi kerak", "error");
+      return false;
+    }
     const normalizedAccount = {
       ...updatedAccount,
       phone: formattedPhone,
@@ -487,6 +490,11 @@ function App() {
     };
     setCustomers((previous) => [newCustomer, ...previous]);
     notify(`Yangi qarzdor qo‘shildi: ${newCustomer.name}`);
+    void logActivity(
+      "Mijoz qo‘shildi",
+      { customerName: newCustomer.name },
+      authUser?.name
+    );
     return true;
   };
 
@@ -513,6 +521,11 @@ function App() {
       )
     );
     notify("Qarzdor ma’lumotlari yangilandi");
+    void logActivity(
+      "Mijoz ma’lumotlari tahrirlandi",
+      { customerName: updatedData.name },
+      authUser?.name
+    );
     return true;
   };
 
@@ -531,6 +544,11 @@ function App() {
     }
 
     notify("Profil ro‘yxatdan o‘chirildi", "info");
+    void logActivity(
+      "Mijoz o‘chirildi",
+      { customerName: target?.name || "Noma’lum mijoz" },
+      authUser?.name
+    );
   };
 
   const updateAdminCredentials = (updatedCredentials) => {
@@ -628,6 +646,13 @@ function App() {
       notify("Qarz summasi musbat butun va 1 trillion so‘mdan oshmagan bo‘lishi kerak", "error");
       return false;
     }
+    const customer = customers.find(
+      (item) => String(item.id) === String(customerId)
+    );
+    if (!customer || !parsePositiveAmount(Number(customer.debt || 0) + amount)) {
+      notify("Mijozning jami qarzi 1 trillion so‘mdan oshmasligi kerak", "error");
+      return false;
+    }
     const newDebt = {
       id: Date.now() + Math.random(),
       type: "debt",
@@ -637,6 +662,7 @@ function App() {
       paidAmount: 0,
       remainingAmount: amount,
       status: "active",
+      items: Array.isArray(debtData.items) ? debtData.items : [],
       quantity: debtData.quantity || null,
       note: debtData.note || "",
       dueDate: debtData.dueDate || null,
@@ -653,6 +679,15 @@ function App() {
             }
           : customer
       )
+    );
+    void logActivity(
+      "Qarz qo‘shildi",
+      {
+        customerName: customer.name,
+        title: debtData.productName || "Qo‘shimcha qarz",
+        amount,
+      },
+      authUser?.name
     );
     return true;
   };
@@ -680,6 +715,11 @@ function App() {
       )
     );
     notify("Tasdiq va izoh admin paneliga yuborildi");
+    void logActivity(
+      "Mijoz qarzni tasdiqladi yoki izoh qoldirdi",
+      { customerId: String(customerId), debtId: String(debtId) },
+      authUser?.name
+    );
   };
 
   const renderToast = () => (
@@ -792,11 +832,10 @@ function App() {
                       customers={customers}
                       setCustomers={setCustomers}
                       addCustomer={addCustomer}
+                      addDebt={addDebt}
                       editCustomer={editCustomer}
                       deleteCustomer={deleteCustomer}
                       onRestoreBackup={restoreBackup}
-                      darkMode={darkMode}
-                      setDarkMode={setDarkMode}
                       customerAccounts={customerAccounts}
                       messages={messages}
                       shopName={shopName}
@@ -810,8 +849,8 @@ function App() {
                   element={
                     <Customers
                       customers={customers}
-                      setCustomers={setCustomers}
                       addCustomer={addCustomer}
+                      addDebt={addDebt}
                       editCustomer={editCustomer}
                       deleteCustomer={deleteCustomer}
                     />
@@ -836,6 +875,7 @@ function App() {
                       onSendMessage={handleSendDirectMessage}
                       onNotify={notify}
                       shopName={shopName}
+                      actorName={authUser?.name || "Admin"}
                     />
                   }
                 />
@@ -859,6 +899,8 @@ function App() {
                       customerAccounts={customerAccounts}
                       messages={messages}
                       onRestoreBackup={restoreBackup}
+                      darkMode={darkMode}
+                      setDarkMode={setDarkMode}
                     />
                   }
                 />

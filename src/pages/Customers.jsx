@@ -42,12 +42,13 @@ import {
   isDebtOverdue,
   normalizeSearchText,
 } from "../utils/debtUtils";
-import { formatMoney, getTodayISODate } from "../utils/formatters";
+import { formatMoney } from "../utils/formatters";
+import { parsePositiveAmount } from "../utils/validation";
 
 export default function Customers({
   customers,
-  setCustomers,
   addCustomer,
+  addDebt,
   editCustomer,
   deleteCustomer,
 }) {
@@ -127,37 +128,32 @@ export default function Customers({
 
   const handleSaveQuickDebt = () => {
     if (!debtCustomer) return;
-    const numericAmount = Number(String(debtAmount).replace(/\s/g, ""));
+    const numericAmount = parsePositiveAmount(debtAmount);
 
-    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setDebtError("Qarz summasini kiriting");
+    if (!numericAmount) {
+      setDebtError("Qarz summasi 1 dan 1 trillion so‘mgacha bo‘lgan butun son bo‘lsin");
+      return;
+    }
+    if (!parsePositiveAmount(Number(debtCustomer.debt || 0) + numericAmount)) {
+      setDebtError("Mijozning jami qarzi 1 trillion so‘mdan oshmasligi kerak");
       return;
     }
 
-    const newRecord = {
-      id: Date.now(),
-      type: "debt",
-      title: productName.trim() || "Qo‘shimcha qarz",
+    const productTitle = productName.trim() || "Qo‘shimcha qarz";
+    addDebt(debtCustomer.id, {
       amount: numericAmount,
-      originalAmount: numericAmount,
-      paidAmount: 0,
-      remainingAmount: numericAmount,
-      status: "active",
+      productName: productTitle,
+      quantity: 1,
+      items: [
+        {
+          name: productTitle,
+          quantity: 1,
+          unitPrice: numericAmount,
+          total: numericAmount,
+        },
+      ],
       dueDate: debtDueDate || null,
-      date: getTodayISODate(),
-    };
-
-    setCustomers((prev) =>
-      prev.map((c) =>
-        c.id === debtCustomer.id
-          ? {
-              ...c,
-              debt: Number(c.debt || 0) + numericAmount,
-              history: [newRecord, ...(c.history || [])],
-            }
-          : c
-      )
-    );
+    });
 
     setDebtCustomer(null);
     setDebtAmount("");

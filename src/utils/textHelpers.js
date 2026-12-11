@@ -147,12 +147,14 @@ export async function verifySecret(inputSecret = "", storedSecret = "") {
         ["deriveBits"]
       );
       const expected = decodeBytes(hashText);
+      const salt = decodeBytes(saltText);
+      if (salt.length !== 16 || expected.length !== 32) return false;
       const actual = new Uint8Array(
         await globalThis.crypto.subtle.deriveBits(
           {
             name: "PBKDF2",
             hash: "SHA-256",
-            salt: decodeBytes(saltText),
+            salt,
             iterations,
           },
           inputKey,

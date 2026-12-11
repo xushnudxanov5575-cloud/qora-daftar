@@ -12,7 +12,7 @@ import {
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
-import { api } from "../services/api";
+import { api } from "../utils/storage";
 import { STORAGE_KEYS } from "../utils/storage";
 
 export default function Account({

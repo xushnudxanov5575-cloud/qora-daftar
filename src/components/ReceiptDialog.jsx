@@ -51,6 +51,11 @@ export default function ReceiptDialog({
                   ? ` · Qaytarish sanasi: ${formatDate(target.debt.dueDate)}`
                   : ""}
               </Typography>
+              {target.debt.items?.map((item, index) => (
+                <Typography key={`${target.debt.id}-item-${index}`} variant="body2">
+                  {item.name} · {item.quantity} × {formatMoney(item.unitPrice)} = {formatMoney(item.total)}
+                </Typography>
+              ))}
               <Typography sx={{ mt: 1 }}>
                 Boshlang‘ich summa: {formatMoney(target.debt.originalAmount)}
               </Typography>
@@ -95,6 +100,10 @@ export default function ReceiptDialog({
               ))}
             </>
           )}
+          <Divider sx={{ my: 2 }} />
+          <Typography variant="body2" fontWeight={700}>
+            Chek raqami: {target?.receiptNumber || "—"}
+          </Typography>
           <Divider sx={{ my: 2 }} />
           <Typography variant="caption" color="text.secondary">
             Chop etilgan sana: {target?.printedAt}

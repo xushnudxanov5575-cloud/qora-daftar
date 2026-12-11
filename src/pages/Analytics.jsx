@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Box,
@@ -20,6 +20,7 @@ import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
 
 export default function Analytics({ customers }) {
   const navigate = useNavigate();
+  const [now] = useState(() => new Date());
 
   const stats = useMemo(() => {
     let totalGivenDebt = 0;
@@ -56,7 +57,6 @@ export default function Analytics({ customers }) {
     const recentTransactions = allTransactions
       .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
       .slice(0, 10);
-    const now = new Date();
     const monthly = Array.from({ length: 12 }, (_unused, index) => {
       const month = new Date(now.getFullYear(), now.getMonth() - 11 + index, 1);
       const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
@@ -89,7 +89,7 @@ export default function Analytics({ customers }) {
       monthly,
       overdueDebts,
     };
-  }, [customers]);
+  }, [customers, now]);
 
   return (
     <Box sx={{ p: { xs: 2, md: 4 } }}>

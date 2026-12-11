@@ -209,7 +209,7 @@ export default function DebtTable({
                   size="small"
                   checked={selectedIds.includes(String(customer.id))}
                   onChange={() => toggleSelection(customer.id)}
-                  inputProps={{ "aria-label": `${customer.name}ni tanlash` }}
+                  slotProps={{ input: { "aria-label": `${customer.name}ni tanlash` } }}
                 />
                 <Box sx={{ minWidth: 0 }}>
                   <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
@@ -287,7 +287,7 @@ export default function DebtTable({
                       setSelectedIds((previous) => previous.filter((id) => !visibleIds.includes(id)));
                     }
                   }}
-                  inputProps={{ "aria-label": "Joriy sahifadagi mijozlarni tanlash" }}
+                  slotProps={{ input: { "aria-label": "Joriy sahifadagi mijozlarni tanlash" } }}
                 />
               </TableCell>
               <TableCell>
@@ -317,7 +317,7 @@ export default function DebtTable({
                       size="small"
                       checked={selectedIds.includes(String(customer.id))}
                       onChange={() => toggleSelection(customer.id)}
-                      inputProps={{ "aria-label": `${customer.name}ni tanlash` }}
+                      slotProps={{ input: { "aria-label": `${customer.name}ni tanlash` } }}
                     />
                   </TableCell>
                   <TableCell><Typography fontWeight={700}>{customer.name}</Typography></TableCell>

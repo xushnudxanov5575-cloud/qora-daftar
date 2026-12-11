@@ -20,6 +20,8 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import PaymentsIcon from "@mui/icons-material/Payments";
 import PrintIcon from "@mui/icons-material/Print";
+import ContentCopyIcon from "@mui/icons-material/ContentCopy";
+import SendIcon from "@mui/icons-material/Send";
 import DebtForm from "../components/DebtForm";
 import HistoryDialog from "../components/HistoryDialog";
 import PaymentDialog from "../components/PaymentDialog";
@@ -33,6 +35,20 @@ import {
 } from "../utils/debtUtils";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
 import { parsePositiveAmount } from "../utils/validation";
+import { logActivity } from "../utils/auditLog";
+
+function getLedgerSignature(customer) {
+  return JSON.stringify({
+    debt: Number(customer?.debt || 0),
+    history: (customer?.history || []).map((entry) => [
+      String(entry.id),
+      entry.type,
+      Number(entry.amount || 0),
+      entry.date || "",
+      entry.debtId == null ? null : String(entry.debtId),
+    ]),
+  });
+}
 
 export default function CustomerProfile({
   customers,
@@ -42,6 +58,7 @@ export default function CustomerProfile({
   onSendMessage,
   onNotify,
   shopName = "Qora Daftar",
+  actorName = "Admin",
 }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -80,10 +97,10 @@ export default function CustomerProfile({
       <Box sx={{ p: { xs: 2, md: 4 } }}>
         <Button
           startIcon={<ArrowBackIcon />}
-          onClick={() => navigate("/profiles")}
+          onClick={() => navigate("/customers")}
           sx={{ mb: 2 }}
         >
-          Profillarga qaytish
+          Mijozlar ro‘yxatiga qaytish
         </Button>
         <Alert severity="warning">Qarzdor profili topilmadi.</Alert>
       </Box>
@@ -180,6 +197,11 @@ export default function CustomerProfile({
     );
 
     onNotify?.(`${customer.name} dan ${formatMoney(safeAmount)} to‘lov qabul qilindi`);
+    void logActivity(
+      "To‘lov qabul qilindi",
+      { customerName: customer.name, amount: safeAmount },
+      actorName
+    );
     setPayOpen(false);
     setPayingDebt(null);
     return null;
@@ -189,6 +211,16 @@ export default function CustomerProfile({
   const deleteHistoryItem = (historyItem) => {
     const amt = Number(historyItem.amount || 0);
     const isPayment = historyItem.type === "payment";
+    const originalHistory = customer.history || [];
+    const removedHistoryItems = originalHistory
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) =>
+        historyItem.type === "debt"
+          ? String(entry.id) === String(historyItem.id) ||
+            (entry.type === "payment" &&
+              String(entry.debtId) === String(historyItem.id))
+          : String(entry.id) === String(historyItem.id)
+      );
     const deletedDebt = isPayment
       ? null
       : debtSummaries.find(
@@ -237,11 +269,28 @@ export default function CustomerProfile({
         };
       });
 
-    setUndoSnapshot(customers);
+    const updatedCustomer = updatedCustomers.find(
+      (item) => String(item.id) === String(customer.id)
+    );
+    setUndoSnapshot({
+      customerId: customer.id,
+      debtChange: isPayment ? -amt : debtAmountToRemove,
+      removedHistoryItems,
+      expectedSignature: getLedgerSignature(updatedCustomer),
+    });
     setUndoSnackbarKey(Date.now());
     setUndoSnackbarOpen(true);
     setCustomers(updatedCustomers);
     onNotify?.("Tarix yozuvi o‘chirildi va balans yangilandi");
+    void logActivity(
+      "Qarz yoki to‘lov yozuvi o‘chirildi",
+      {
+        customerName: customer.name,
+        recordType: historyItem.type || "debt",
+        amount: amt,
+      },
+      actorName
+    );
   };
 
   const handleDeleteHistoryItem = (historyItem) => {
@@ -249,7 +298,46 @@ export default function CustomerProfile({
   };
 
   const handleUndoDelete = () => {
-    if (undoSnapshot) setCustomers(undoSnapshot);
+    if (!undoSnapshot) return;
+    const currentCustomer = customers.find(
+      (item) => String(item.id) === String(undoSnapshot.customerId)
+    );
+    if (
+      !currentCustomer ||
+      getLedgerSignature(currentCustomer) !== undoSnapshot.expectedSignature
+    ) {
+      onNotify?.("Bekor qilib bo‘lmadi: mijoz hisobi o‘chirilgandan keyin o‘zgargan", "warning");
+      setUndoSnapshot(null);
+      setUndoSnackbarOpen(false);
+      void logActivity(
+        "Qarz yoki to‘lov o‘chirilishi bekor qilindi",
+        { customerName: currentCustomer.name },
+        actorName
+      );
+      return;
+    }
+
+    setCustomers((previousCustomers) =>
+      previousCustomers.map((item) => {
+        if (String(item.id) !== String(undoSnapshot.customerId)) return item;
+        const history = [...(item.history || [])];
+        const existingIds = new Set(history.map((entry) => `${entry.type}:${entry.id}`));
+        undoSnapshot.removedHistoryItems
+          .slice()
+          .sort((a, b) => a.index - b.index)
+          .forEach(({ entry, index }) => {
+            const entryKey = `${entry.type}:${entry.id}`;
+            if (existingIds.has(entryKey)) return;
+            history.splice(Math.min(index, history.length), 0, entry);
+            existingIds.add(entryKey);
+          });
+        return {
+          ...item,
+          debt: Math.max(0, Number(item.debt || 0) + undoSnapshot.debtChange),
+          history,
+        };
+      })
+    );
     setUndoSnapshot(null);
     setUndoSnackbarOpen(false);
   };
@@ -268,14 +356,40 @@ export default function CustomerProfile({
     setChatText("");
   };
 
+  const createReceiptTarget = (target) => ({
+    ...target,
+    receiptNumber: `QD-${Date.now().toString(36).toUpperCase()}`,
+    printedAt: new Date().toLocaleString("uz-UZ"),
+  });
+
+  const reminderText = `Assalomu alaykum, ${customer.name}! ${shopName} do‘konidagi qolgan qarzingiz: ${formatMoney(customer.debt)}. Iltimos, to‘lovni amalga oshiring.`;
+
+  const handleCopyReminder = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Bu brauzerda matn nusxalash qo‘llab-quvvatlanmaydi");
+      }
+      await navigator.clipboard.writeText(reminderText);
+      onNotify?.("Eslatma matni nusxalandi");
+    } catch (error) {
+      console.error("Eslatma matnini nusxalashda xatolik:", error);
+      onNotify?.("Eslatmani nusxalab bo‘lmadi. Brauzer ruxsatini tekshiring.", "error");
+    }
+  };
+
+  const handleOpenTelegram = () => {
+    const url = `https://t.me/share/url?url=&text=${encodeURIComponent(reminderText)}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1020 }}>
       <Button
         startIcon={<ArrowBackIcon />}
-        onClick={() => navigate("/profiles")}
+        onClick={() => navigate("/customers")}
         sx={{ mb: 2, color: "#173c2f", fontWeight: 700 }}
       >
-        Profillarga qaytish
+        Mijozlar ro‘yxatiga qaytish
       </Button>
 
       <Paper
@@ -357,10 +471,7 @@ export default function CustomerProfile({
               variant="outlined"
               startIcon={<PrintIcon />}
               onClick={() =>
-                setReceiptTarget({
-                  customer: true,
-                  printedAt: new Date().toLocaleDateString("uz-UZ"),
-                })
+                setReceiptTarget(createReceiptTarget({ customer: true }))
               }
               sx={{
                 color: "white",
@@ -370,6 +481,30 @@ export default function CustomerProfile({
               }}
             >
               Chek
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<ContentCopyIcon />}
+              onClick={handleCopyReminder}
+              sx={{
+                color: "white",
+                borderColor: "rgba(255,255,255,0.7)",
+                borderRadius: 3,
+              }}
+            >
+              Eslatmani nusxalash
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<SendIcon />}
+              onClick={handleOpenTelegram}
+              sx={{
+                color: "white",
+                borderColor: "rgba(255,255,255,0.7)",
+                borderRadius: 3,
+              }}
+            >
+              Telegram
             </Button>
           </Stack>
         </Box>
@@ -499,7 +634,14 @@ export default function CustomerProfile({
         debtSummaries={debtSummaries}
         onClose={() => setHistoryOpen(false)}
         onPayment={(debt) => { setPayingDebt(debt); setPayOpen(true); }}
-        onReceipt={(debt) => setReceiptTarget({ debt, payments: debt.paymentHistory || [], printedAt: new Date().toLocaleDateString("uz-UZ") })}
+        onReceipt={(debt) =>
+          setReceiptTarget(
+            createReceiptTarget({
+              debt,
+              payments: debt.paymentHistory || [],
+            })
+          )
+        }
         onDelete={handleDeleteHistoryItem}
       />
       <Dialog

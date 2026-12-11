@@ -34,6 +34,13 @@ describe("Uzbek phone normalization", () => {
       assert.equal(await verifySecret("admin123", "YWRtaW4xMjM="), true);
       assert.equal(await verifySecret("different", "YWRtaW4xMjM="), false);
     });
+
+    it("rejects malformed PBKDF2 salt and hash lengths", async () => {
+      assert.equal(
+        await verifySecret("passphrase", "pbkdf2-sha256$310000$YQ==$YQ=="),
+        false
+      );
+    });
   });
 
   it("rejects incomplete or extra digits instead of silently truncating", () => {

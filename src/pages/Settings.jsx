@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import * as XLSX from "xlsx";
 import {
   Box,
@@ -20,6 +20,8 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { encodeSecret } from "../utils/textHelpers";
 import { saveSharedSettings } from "../lib/cloudState";
 import { getCustomerDebtSummaries } from "../utils/debtUtils";
+import { api, STORAGE_KEYS } from "../utils/storage";
+import { formatDate } from "../utils/formatters";
 
 export default function Settings({
   customers,
@@ -50,6 +52,24 @@ export default function Settings({
   const [credSaved, setCredSaved] = useState(false);
   const [credError, setCredError] = useState("");
   const [credentialsSaving, setCredentialsSaving] = useState(false);
+  const [auditEntries, setAuditEntries] = useState([]);
+  const [auditError, setAuditError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get(STORAGE_KEYS.auditLog)
+      .then((entries) => {
+        if (!cancelled) setAuditEntries(Array.isArray(entries) ? entries : []);
+      })
+      .catch((error) => {
+        console.error("Faoliyat jurnalini o‘qishda xatolik:", error);
+        if (!cancelled) setAuditError("Faoliyat jurnalini yuklab bo‘lmadi.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleSaveShopName = () => {
     const clean = (shopNameDirty ? tempShopName : shopName).trim() || "Qora Daftar";
@@ -70,6 +90,10 @@ export default function Settings({
 
     if (!cleanLogin || cleanPass.length < 8) {
       setCredError("Login bo‘sh bo‘lmasin, parol esa kamida 8 ta belgidan iborat bo‘lsin");
+      return;
+    }
+    if (cleanPass === "admin123") {
+      setCredError("Standart admin parolidan boshqa parol tanlang");
       return;
     }
     if (cleanPass !== confirmAdminPassword.trim()) {
@@ -116,7 +140,9 @@ export default function Settings({
         }))
       ),
       customerAccounts: customerAccounts.map((account) => {
-        const { passwordHash, password, ...safeAccount } = account;
+        const safeAccount = { ...account };
+        delete safeAccount.passwordHash;
+        delete safeAccount.password;
         return safeAccount;
       }),
       messages,
@@ -375,6 +401,39 @@ export default function Settings({
           >
             Excel yuklab olish
           </Button>
+        </Stack>
+      </Paper>
+
+      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
+        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 1 }}>
+          Faoliyat jurnali
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Admin va mijoz amallari qurilmada saqlanadi; oxirgi 500 ta yozuv ko‘rsatiladi.
+        </Typography>
+        {auditError && <Alert severity="error">{auditError}</Alert>}
+        {!auditError && auditEntries.length === 0 && (
+          <Typography color="text.secondary">Hozircha jurnal yozuvlari yo‘q.</Typography>
+        )}
+        <Stack spacing={1}>
+          {auditEntries.map((entry) => (
+            <Box
+              key={entry.id}
+              sx={{ p: 1.25, borderRadius: 2, bgcolor: "action.hover" }}
+            >
+              <Typography fontWeight={700}>
+                {entry.action} · {entry.actor}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {formatDate(entry.createdAt)}{" "}
+                {entry.details && Object.keys(entry.details).length > 0
+                  ? `· ${Object.entries(entry.details)
+                      .map(([key, value]) => `${key}: ${value}`)
+                      .join(" · ")}`
+                  : ""}
+              </Typography>
+            </Box>
+          ))}
         </Stack>
       </Paper>
 

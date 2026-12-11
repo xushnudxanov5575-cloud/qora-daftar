@@ -235,10 +235,16 @@ export default function EntryGate({
     setPasswordChangeLoading(true);
     try {
       const passwordHash = await encodeSecret(cleanNewPassword);
-      await onUpdateAdminCredentials?.({
+      if (typeof onUpdateAdminCredentials !== "function") {
+        throw new Error("Admin parolini saqlash xizmati mavjud emas");
+      }
+      const saved = await onUpdateAdminCredentials({
         ...adminCredentials,
         passwordHash,
       });
+      if (saved === false) {
+        throw new Error("Admin parolini saqlash rad etildi");
+      }
       setChangeDefaultPasswordOpen(false);
       setPasswordChangeError("");
       onLoginAdmin?.(pendingAdminProfile);

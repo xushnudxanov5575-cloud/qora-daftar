@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 
@@ -20,6 +20,7 @@ import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import BackupIcon from "@mui/icons-material/Backup";
 import RestoreIcon from "@mui/icons-material/Restore";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import FileUploadIcon from "@mui/icons-material/FileUpload";
 import PhoneField from "../components/PhoneField";
 import StatsCards from "../components/StatsCards";
 import DebtForm from "../components/DebtForm";
@@ -35,13 +36,36 @@ import {
   isDebtOverdue,
   normalizeSearchText,
 } from "../utils/debtUtils";
-import { formatMoney, getTodayISODate } from "../utils/formatters";
+import { formatMoney } from "../utils/formatters";
 import { parsePositiveAmount } from "../utils/validation";
+import { parseDebtExcelRows } from "../utils/excelImport";
+
+const DASHBOARD_FILTERS_KEY = "qora-daftar-dashboard-filters";
+
+function readDashboardFilters() {
+  try {
+    const saved = JSON.parse(
+      globalThis.sessionStorage.getItem(DASHBOARD_FILTERS_KEY) || "{}"
+    );
+    return {
+      search: typeof saved.search === "string" ? saved.search : "",
+      filterStatus: ["all", "active", "overdue", "paid"].includes(
+        saved.filterStatus
+      )
+        ? saved.filterStatus
+        : "all",
+    };
+  } catch (error) {
+    console.error("Qidiruv filtrlarini yuklashda xatolik:", error);
+    return { search: "", filterStatus: "all" };
+  }
+}
 
 export default function Dashboard({
   customers,
   setCustomers,
   addCustomer,
+  addDebt,
   editCustomer,
   deleteCustomer,
   onRestoreBackup,
@@ -52,7 +76,13 @@ export default function Dashboard({
 }) {
   const navigate = useNavigate();
 
-  const [search, setSearch] = useState("");
+  const [dashboardFilters, setDashboardFilters] = useState(readDashboardFilters);
+  const search = dashboardFilters.search;
+  const filterStatus = dashboardFilters.filterStatus;
+  const setSearch = (value) =>
+    setDashboardFilters((previous) => ({ ...previous, search: value }));
+  const setFilterStatus = (value) =>
+    setDashboardFilters((previous) => ({ ...previous, filterStatus: value }));
 
   // Yangi qarzdor oynasi
   const [open, setOpen] = useState(false);
@@ -70,7 +100,18 @@ export default function Dashboard({
 
   // O'chirishni tasdiqlash oynasi
   const [deletingCustomer, setDeletingCustomer] = useState(null);
-  const [filterStatus, setFilterStatus] = useState("all");
+  const [excelImportMessage, setExcelImportMessage] = useState(null);
+
+  useEffect(() => {
+    try {
+      globalThis.sessionStorage.setItem(
+        DASHBOARD_FILTERS_KEY,
+        JSON.stringify(dashboardFilters)
+      );
+    } catch (error) {
+      console.error("Qidiruv filtrlarini saqlashda xatolik:", error);
+    }
+  }, [dashboardFilters]);
 
   const filteredCustomers = useMemo(() => {
     const query = normalizeSearchText(search);
@@ -144,32 +185,7 @@ export default function Dashboard({
     if (!debtCustomer) return;
     const amount = parsePositiveAmount(debtData.amount);
     if (!amount) return;
-    const newDebtRecord = {
-      id: Date.now(),
-      type: "debt",
-      title: debtData.productName,
-      amount,
-      originalAmount: amount,
-      paidAmount: 0,
-      remainingAmount: amount,
-      status: "active",
-      quantity: debtData.quantity,
-      note: debtData.note,
-      dueDate: debtData.dueDate,
-      date: getTodayISODate(),
-    };
-
-    setCustomers((previous) =>
-      previous.map((customer) =>
-        customer.id === debtCustomer.id
-          ? {
-              ...customer,
-              debt: Number(customer.debt || 0) + amount,
-              history: [newDebtRecord, ...(customer.history || [])],
-            }
-          : customer
-      )
-    );
+    addDebt(debtCustomer.id, { ...debtData, amount });
   };
 
   // Tahrirlash oynasini ochish
@@ -262,12 +278,15 @@ export default function Dashboard({
           "Turi": item.type === "payment" ? "To‘lov" : "Qarz",
           "Tavsif / Mahsulot": item.title || item.note || "",
           "Miqdor": item.quantity ?? "",
+          "Mahsulotlar": item.type === "debt" ? JSON.stringify(item.items || []) : "",
+          "Izoh": item.note || "",
           "Summa (so‘m)": Number(item.amount || 0),
           "Boshlang‘ich summa": debtSummary?.originalAmount ?? "",
           "To‘langan summa": debtSummary?.paidAmount ?? "",
           "Qoldiq": debtSummary?.remainingAmount ?? "",
           "Qaytarish sanasi": item.dueDate || "",
-          "Qarz yozuvi ID": item.debtId ?? "",
+          "Yozuv ID": item.id,
+          "Qarz yozuvi ID": item.type === "payment" ? item.debtId ?? "" : "",
         });
       });
     });
@@ -302,6 +321,75 @@ export default function Dashboard({
     XLSX.writeFile(workbook, `qora-daftar-hisobot-${today}.xlsx`);
   };
 
+  const handleImportExcel = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const workbook = XLSX.read(reader.result, { type: "array" });
+        const summarySheet = workbook.Sheets.Qarzdorlar;
+        const historySheet =
+          workbook.Sheets["Qarz va to‘lov tarixi"] ||
+          workbook.Sheets["Qarz va to'lov tarixi"];
+        if (!summarySheet && !historySheet) {
+          throw new Error("Qarzdorlar yoki qarz tarixi varag‘i topilmadi");
+        }
+        const summaryRows = summarySheet
+          ? XLSX.utils.sheet_to_json(summarySheet, { defval: "" })
+          : [];
+        const historyRows = historySheet
+          ? XLSX.utils.sheet_to_json(historySheet, { defval: "" })
+          : [];
+        const result = parseDebtExcelRows(summaryRows, historyRows, customers);
+        if (!result.customers.length) {
+          setExcelImportMessage({
+            severity: "warning",
+            text: `Yangi mijoz topilmadi. Dublikatlar: ${result.duplicateCount}, noto‘g‘ri qatorlar: ${result.invalidRows}.`,
+          });
+        } else {
+          const knownPhones = new Set(
+            customers.map((customer) => normalizeUzPhoneDigits(customer.phone))
+          );
+          const newCustomers = result.customers.filter(
+            (customer) => !knownPhones.has(normalizeUzPhoneDigits(customer.phone))
+          );
+          setCustomers((previous) => {
+            const currentPhones = new Set(
+              previous.map((customer) => normalizeUzPhoneDigits(customer.phone))
+            );
+            return [
+              ...newCustomers.filter(
+                (customer) => !currentPhones.has(normalizeUzPhoneDigits(customer.phone))
+              ),
+              ...previous,
+            ];
+          });
+          setExcelImportMessage({
+            severity: "success",
+            text: `${newCustomers.length} ta mijoz import qilindi. Dublikatlar: ${result.duplicateCount}, noto‘g‘ri qatorlar: ${result.invalidRows}.`,
+          });
+        }
+      } catch (error) {
+        console.error("Excel faylini import qilishda xatolik:", error);
+        setExcelImportMessage({
+          severity: "error",
+          text: error.message || "Excel faylini o‘qib bo‘lmadi.",
+        });
+      } finally {
+        event.target.value = "";
+      }
+    };
+    reader.onerror = () => {
+      setExcelImportMessage({
+        severity: "error",
+        text: "Excel faylini o‘qib bo‘lmadi.",
+      });
+      event.target.value = "";
+    };
+    reader.readAsArrayBuffer(file);
+  };
+
   // JSON zaxira nusxasini yuklab olish
   const exportBackup = () => {
     const backup = {
@@ -316,7 +404,9 @@ export default function Dashboard({
         }))
       ),
       customerAccounts: customerAccounts.map((account) => {
-        const { passwordHash, password, ...safeAccount } = account;
+        const safeAccount = { ...account };
+        delete safeAccount.passwordHash;
+        delete safeAccount.password;
         return safeAccount;
       }),
       messages,
@@ -414,7 +504,7 @@ export default function Dashboard({
       >
         <Box>
           <Typography variant="h4" fontWeight={800} color="#173c2f">
-            Bosh sahifa
+            Qarzlar
           </Typography>
 
           <Typography color="text.secondary" sx={{ mt: 1 }}>
@@ -443,6 +533,25 @@ export default function Dashboard({
           >
             Excel eksport
           </Button>
+          <Button
+            component="label"
+            variant="outlined"
+            startIcon={<FileUploadIcon />}
+            sx={{
+              borderColor: "#1e5b3d",
+              color: "#1e5b3d",
+              borderRadius: 3,
+              fontWeight: 700,
+            }}
+          >
+            Excel import
+            <input
+              hidden
+              type="file"
+              accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+              onChange={handleImportExcel}
+            />
+          </Button>
 
           <Button
             variant="contained"
@@ -462,6 +571,15 @@ export default function Dashboard({
         </Stack>
       </Box>
 
+      {excelImportMessage && (
+        <Alert
+          severity={excelImportMessage.severity}
+          onClose={() => setExcelImportMessage(null)}
+          sx={{ mb: 2 }}
+        >
+          {excelImportMessage.text}
+        </Alert>
+      )}
       <DueReminderBanner customers={customers} />
       <StatsCards customers={customers} />
 
