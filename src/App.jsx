@@ -612,12 +612,17 @@ function App() {
 
   const addDebt = (customerId, debtData) => {
     const newDebt = {
-      id: Date.now(),
+      id: Date.now() + Math.random(),
       type: "debt",
       title: debtData.productName || "Qo‘shimcha qarz",
       amount: debtData.amount,
+      originalAmount: debtData.amount,
+      paidAmount: 0,
+      remainingAmount: debtData.amount,
+      status: "active",
       quantity: debtData.quantity || null,
       note: debtData.note || "",
+      dueDate: debtData.dueDate || null,
       date: new Date().toLocaleDateString("sv-SE"),
     };
 
@@ -632,6 +637,31 @@ function App() {
           : customer
       )
     );
+  };
+
+  const acknowledgeDebt = (customerId, debtId, { confirmed, note }) => {
+    setCustomers((previous) =>
+      previous.map((customer) =>
+        String(customer.id) === String(customerId)
+          ? {
+              ...customer,
+              history: (customer.history || []).map((item) =>
+                item.type === "debt" && String(item.id) === String(debtId)
+                  ? {
+                      ...item,
+                      customerAcknowledgement: {
+                        confirmed: Boolean(confirmed),
+                        note: String(note || "").trim(),
+                        date: new Date().toLocaleDateString("sv-SE"),
+                      },
+                    }
+                  : item
+              ),
+            }
+          : customer
+      )
+    );
+    notify("Tasdiq va izoh admin paneliga yuborildi");
   };
 
   const renderToast = () => (
@@ -738,6 +768,7 @@ function App() {
                       messages={messages}
                       onSendMessage={handleSendDirectMessage}
                       onNotify={notify}
+                      shopName={shopName}
                     />
                   }
                 />
@@ -777,6 +808,7 @@ function App() {
                       customers={customers}
                       messages={messages}
                       onSendMessage={handleSendDirectMessage}
+                      onAcknowledgeDebt={acknowledgeDebt}
                       onLogout={() => setAuthUser(null)}
                     />
                   }

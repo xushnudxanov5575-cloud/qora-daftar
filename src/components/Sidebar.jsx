@@ -117,9 +117,11 @@ export default function Sidebar({
               >
                 <ListItemText
                   primary={item.label}
-                  primaryTypographyProps={{
-                    fontWeight: isActive ? 700 : 500,
-                    fontSize: 15,
+                  slotProps={{
+                    primary: {
+                      fontWeight: isActive ? 700 : 500,
+                      fontSize: 15,
+                    },
                   }}
                 />
                 {item.badge === "count" && (

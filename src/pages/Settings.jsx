@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import * as XLSX from "xlsx";
 import {
   Box,
@@ -17,6 +17,7 @@ import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { encodeSecret } from "../utils/textHelpers";
 import { saveSharedSettings } from "../lib/cloudState";
+import { getCustomerDebtSummaries } from "../utils/debtUtils";
 
 export default function Settings({
   customers,
@@ -30,28 +31,23 @@ export default function Settings({
   onRestoreBackup,
 }) {
   const [tempShopName, setTempShopName] = useState(shopName);
+  const [shopNameDirty, setShopNameDirty] = useState(false);
   const [savedAlert, setSavedAlert] = useState(false);
 
   const [newAdminLogin, setNewAdminLogin] = useState(
     adminCredentials?.login || "admin"
   );
+  const [adminLoginDirty, setAdminLoginDirty] = useState(false);
   const [newAdminPassword, setNewAdminPassword] = useState(
     ""
   );
   const [credSaved, setCredSaved] = useState(false);
   const [credError, setCredError] = useState("");
 
-  useEffect(() => {
-    setTempShopName(shopName);
-  }, [shopName]);
-
-  useEffect(() => {
-    setNewAdminLogin(adminCredentials?.login || "admin");
-  }, [adminCredentials?.login]);
-
   const handleSaveShopName = () => {
-    const clean = tempShopName.trim() || "Qora Daftar";
+    const clean = (shopNameDirty ? tempShopName : shopName).trim() || "Qora Daftar";
     setShopName(clean);
+    setShopNameDirty(false);
     localStorage.setItem("qora-daftar-shop-name", clean);
     saveSharedSettings({ shopName: clean, adminCredentials }).catch((error) => {
       console.error("Umumiy do‘kon sozlamalarini saqlashda xatolik:", error);
@@ -61,7 +57,9 @@ export default function Settings({
   };
 
   const handleSaveAdminCredentials = () => {
-    const cleanLogin = newAdminLogin.trim();
+    const cleanLogin = (
+      adminLoginDirty ? newAdminLogin : adminCredentials?.login || "admin"
+    ).trim();
     const cleanPass = newAdminPassword.trim();
 
     if (!cleanLogin || cleanPass.length < 4) {
@@ -76,6 +74,7 @@ export default function Settings({
     };
     delete updated.password;
     setAdminCredentials(updated);
+    setAdminLoginDirty(false);
     localStorage.setItem("qora-daftar-admin-creds", JSON.stringify(updated));
     saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
       console.error("Umumiy admin sozlamalarini saqlashda xatolik:", error);
@@ -91,6 +90,12 @@ export default function Settings({
       version: 2,
       createdAt: new Date().toISOString(),
       customers,
+      debts: customers.flatMap((customer) =>
+        getCustomerDebtSummaries(customer).map((debt) => ({
+          ...debt,
+          customerId: customer.id,
+        }))
+      ),
       customerAccounts,
       messages,
       shopName,
@@ -193,8 +198,11 @@ export default function Settings({
           <TextField
             fullWidth
             label="Admin login"
-            value={newAdminLogin}
-            onChange={(e) => setNewAdminLogin(e.target.value)}
+            value={adminLoginDirty ? newAdminLogin : adminCredentials?.login || "admin"}
+            onChange={(e) => {
+              setNewAdminLogin(e.target.value);
+              setAdminLoginDirty(true);
+            }}
           />
           <TextField
             fullWidth
@@ -240,8 +248,11 @@ export default function Settings({
           <TextField
             fullWidth
             label="Sarlavha"
-            value={tempShopName}
-            onChange={(e) => setTempShopName(e.target.value)}
+            value={shopNameDirty ? tempShopName : shopName}
+            onChange={(e) => {
+              setTempShopName(e.target.value);
+              setShopNameDirty(true);
+            }}
           />
           <Button
             variant="contained"
@@ -275,7 +286,12 @@ export default function Settings({
           qayta tiklang.
         </Typography>
 
-        <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          useFlexGap
+          sx={{ flexWrap: "wrap" }}
+        >
           <Button
             variant="outlined"
             startIcon={<BackupIcon />}

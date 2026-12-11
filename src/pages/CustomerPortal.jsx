@@ -18,10 +18,17 @@ import {
   LinearProgress,
   Divider,
 } from "@mui/material";
+import PhoneField from "../components/PhoneField";
 import {
+  extractUzLocalDigits,
   formatUzPhoneInput,
   isValidUzPhone,
 } from "../utils/textHelpers";
+import {
+  getCustomerDebtSummaries,
+  getCustomerTotalPaid,
+  isDebtOverdue,
+} from "../utils/debtUtils";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -32,6 +39,7 @@ export default function CustomerPortal({
   customers,
   messages = [],
   onSendMessage,
+  onAcknowledgeDebt,
   onLogout,
 }) {
   const [activeTab, setActiveTab] = useState("debts"); // "debts" | "chat" | "profile"
@@ -47,14 +55,15 @@ export default function CustomerPortal({
 
   // Mijoz chat matni
   const [chatInput, setChatInput] = useState("");
+  const [acknowledgementNotes, setAcknowledgementNotes] = useState({});
 
-  const userPhoneDigits = String(authUser?.phone || "").replace(/\D/g, "");
+  const userPhoneDigits = extractUzLocalDigits(authUser?.phone || "");
 
   const matchedCustomer = useMemo(() => {
     if (!userPhoneDigits) return null;
     return (
       customers.find(
-        (c) => String(c.phone || "").replace(/\D/g, "") === userPhoneDigits
+        (c) => extractUzLocalDigits(c.phone || "") === userPhoneDigits
       ) || null
     );
   }, [customers, userPhoneDigits]);
@@ -67,6 +76,11 @@ export default function CustomerPortal({
     );
   }, [messages, userPhoneDigits, matchedCustomer]);
 
+  const debtSummaries = useMemo(
+    () => getCustomerDebtSummaries(matchedCustomer),
+    [matchedCustomer]
+  );
+
   const debtStats = useMemo(() => {
     if (!matchedCustomer) {
       return {
@@ -77,18 +91,11 @@ export default function CustomerPortal({
       };
     }
 
-    let totalTaken = 0;
-    let totalPaid = 0;
-
-    (matchedCustomer.history || []).forEach((item) => {
-      const amt = Number(item.amount || 0);
-      if (item.type === "payment") {
-        totalPaid += amt;
-      } else {
-        totalTaken += amt;
-      }
-    });
-
+    const totalTaken = debtSummaries.reduce(
+      (sum, debt) => sum + Number(debt.originalAmount || 0),
+      0
+    );
+    const totalPaid = getCustomerTotalPaid(matchedCustomer);
     const remaining = Number(matchedCustomer.debt || 0);
     const totalBase = Math.max(totalTaken, remaining + totalPaid);
     const paidPercent =
@@ -102,7 +109,7 @@ export default function CustomerPortal({
       remaining,
       paidPercent,
     };
-  }, [matchedCustomer]);
+  }, [matchedCustomer, debtSummaries]);
 
   const filteredHistory = useMemo(() => {
     const list = matchedCustomer?.history || [];
@@ -164,6 +171,14 @@ export default function CustomerPortal({
     setChatInput("");
   };
 
+  const submitDebtAcknowledgement = (debt, confirmed) => {
+    if (!matchedCustomer || debt.isLegacyBalance || !onAcknowledgeDebt) return;
+    onAcknowledgeDebt(matchedCustomer.id, debt.id, {
+      confirmed,
+      note: acknowledgementNotes[debt.id] ?? debt.customerAcknowledgement?.note ?? "",
+    });
+  };
+
   return (
     <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 960 }}>
       <Paper
@@ -200,7 +215,10 @@ export default function CustomerPortal({
               {authUser?.name}
             </Typography>
             <Typography sx={{ color: "rgba(255,255,255,0.85)", mt: 0.5 }}>
-              Telefon: <strong>{authUser?.phone}</strong>
+              Telefon:{" "}
+              <strong>
+                {formatUzPhoneInput(authUser?.phone) || authUser?.phone}
+              </strong>
               {authUser?.address ? ` • Manzil: ${authUser.address}` : ""}
             </Typography>
           </Box>
@@ -222,7 +240,12 @@ export default function CustomerPortal({
         </Box>
       </Paper>
 
-      <Stack direction="row" spacing={1.5} sx={{ mb: 3 }} flexWrap="wrap" useFlexGap>
+      <Stack
+        direction="row"
+        spacing={1.5}
+        useFlexGap
+        sx={{ mb: 3, flexWrap: "wrap" }}
+      >
         <Button
           variant={activeTab === "debts" ? "contained" : "outlined"}
           onClick={() => setActiveTab("debts")}
@@ -329,6 +352,159 @@ export default function CustomerPortal({
                   </Paper>
                 </Grid>
               </Grid>
+
+              <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, mb: 3, borderRadius: 4 }}>
+                <Typography variant="h6" fontWeight={800} color="#173c2f">
+                  Har bir qarz tafsiloti
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+                  To‘lovlar va qaytarish sanalarini shu yerda tekshirishingiz mumkin.
+                </Typography>
+
+                <Stack spacing={1.5}>
+                  {debtSummaries.map((debt) => {
+                    const debtPayments = debt.paymentHistory || [];
+                    const acknowledgement = debt.customerAcknowledgement;
+                    const savedNote =
+                      acknowledgementNotes[debt.id] ?? acknowledgement?.note ?? "";
+
+                    return (
+                      <Paper
+                        key={debt.id}
+                        variant="outlined"
+                        sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 3, borderColor: "#e1e9e4" }}
+                      >
+                        <Stack
+                          direction={{ xs: "column", sm: "row" }}
+                          spacing={1}
+                          sx={{
+                            justifyContent: "space-between",
+                            alignItems: { xs: "stretch", sm: "flex-start" },
+                          }}
+                        >
+                          <Box sx={{ minWidth: 0 }}>
+                            <Typography fontWeight={800} sx={{ overflowWrap: "anywhere" }}>
+                              {debt.title || "Qarz"}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              Sana: {debt.date || "—"}
+                              {debt.dueDate ? ` · Qaytarish: ${debt.dueDate}` : ""}
+                            </Typography>
+                          </Box>
+                          <Stack
+                            direction="row"
+                            spacing={0.75}
+                            useFlexGap
+                            sx={{ flexWrap: "wrap" }}
+                          >
+                            <Chip
+                              size="small"
+                              label={isDebtOverdue(debt) ? "Muddati o‘tgan" : debt.remainingAmount <= 0 ? "To‘langan" : "Faol"}
+                              color={isDebtOverdue(debt) ? "error" : debt.remainingAmount <= 0 ? "success" : "warning"}
+                            />
+                            {acknowledgement?.confirmed && (
+                              <Chip size="small" color="info" label="Ko‘rdim deb tasdiqlangan" />
+                            )}
+                          </Stack>
+                        </Stack>
+
+                        <Box
+                          sx={{
+                            display: "grid",
+                            gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
+                            gap: 1,
+                            mt: 1.5,
+                            p: 1.25,
+                            borderRadius: 2,
+                            bgcolor: "#f5f8f6",
+                          }}
+                        >
+                          <Typography variant="body2">
+                            Boshlang‘ich: <strong>{formatMoney(debt.originalAmount)}</strong>
+                          </Typography>
+                          <Typography variant="body2">
+                            To‘langan: <strong>{formatMoney(debt.paidAmount)}</strong>
+                          </Typography>
+                          <Typography variant="body2">
+                            Qoldiq: <strong>{formatMoney(debt.remainingAmount)}</strong>
+                          </Typography>
+                        </Box>
+
+                        {debtPayments.length > 0 ? (
+                          <Box sx={{ mt: 1.5 }}>
+                            <Typography variant="body2" fontWeight={700}>
+                              To‘lovlar tarixi
+                            </Typography>
+                            {debtPayments.map((payment) => (
+                              <Typography
+                                key={payment.id}
+                                variant="body2"
+                                color="text.secondary"
+                                sx={{ mt: 0.5 }}
+                              >
+                                {payment.date} · {formatMoney(payment.amount)}
+                                {payment.title ? ` · ${payment.title}` : ""}
+                              </Typography>
+                            ))}
+                          </Box>
+                        ) : debt.paidAmount > 0 ? (
+                          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                            Oldingi to‘lovlar umumiy tarixda ko‘rsatilgan.
+                          </Typography>
+                        ) : null}
+
+                        {acknowledgement?.note && (
+                          <Alert severity="info" sx={{ mt: 1.5 }}>
+                            Sizning izohingiz: {acknowledgement.note}
+                          </Alert>
+                        )}
+
+                        {debt.isLegacyBalance ? (
+                          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1.5 }}>
+                            Bu eski yozuvlardan yig‘ilgan umumiy qoldiq.
+                          </Typography>
+                        ) : (
+                          <Stack
+                            direction={{ xs: "column", sm: "row" }}
+                            spacing={1}
+                            sx={{ mt: 1.5 }}
+                          >
+                            <TextField
+                              fullWidth
+                              size="small"
+                              label="Izoh qoldirish (ixtiyoriy)"
+                              value={savedNote}
+                              onChange={(event) =>
+                                setAcknowledgementNotes((previous) => ({
+                                  ...previous,
+                                  [debt.id]: event.target.value,
+                                }))
+                              }
+                            />
+                            <Button
+                              variant="outlined"
+                              onClick={() => submitDebtAcknowledgement(debt, false)}
+                              disabled={!savedNote.trim()}
+                            >
+                              Izoh yuborish
+                            </Button>
+                            <Button
+                              variant="contained"
+                              onClick={() => submitDebtAcknowledgement(debt, true)}
+                              sx={{ bgcolor: "#1e5b3d", whiteSpace: "nowrap" }}
+                            >
+                              Tasdiqlayman / Ko‘rdim
+                            </Button>
+                          </Stack>
+                        )}
+                      </Paper>
+                    );
+                  })}
+                  {debtSummaries.length === 0 && (
+                    <Alert severity="success">Sizda hozircha qarz yozilmagan.</Alert>
+                  )}
+                </Stack>
+              </Paper>
 
               <Paper elevation={0} sx={{ p: 3, borderRadius: 4 }}>
                 <Box
@@ -562,11 +738,10 @@ export default function CustomerPortal({
             sx={{ mb: 2 }}
           />
 
-          <TextField
-            fullWidth
+          <PhoneField
             label="Telefon raqami"
             value={editPhone}
-            onChange={(e) => setEditPhone(e.target.value)}
+            onChange={setEditPhone}
             sx={{ mb: 2 }}
           />
 

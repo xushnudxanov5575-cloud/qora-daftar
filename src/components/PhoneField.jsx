@@ -1,14 +1,5 @@
 import { TextField } from "@mui/material";
-
-function formatPlainDigits(rawValue) {
-  const digits = String(rawValue || "").replace(/\D/g, "").slice(0, 9);
-  if (digits.length <= 2) return digits;
-  if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
-  if (digits.length <= 7) {
-    return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`;
-  }
-  return `${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5, 7)} ${digits.slice(7)}`;
-}
+import { formatUzLocalInput } from "../utils/textHelpers";
 
 export default function PhoneField({
   label = "Telefon raqami",
@@ -22,11 +13,11 @@ export default function PhoneField({
   sx = {},
   ...rest
 }) {
-  const displayValue = formatPlainDigits(value);
+  const displayValue = formatUzLocalInput(value);
 
   const handleInputChange = (event) => {
     const raw = event?.target ? event.target.value : String(event || "");
-    const formatted = formatPlainDigits(raw);
+    const formatted = formatUzLocalInput(raw);
     onChange?.(formatted);
   };
 
@@ -45,8 +36,10 @@ export default function PhoneField({
       inputMode="numeric"
       autoComplete="tel-national"
       sx={sx}
-      inputProps={{
-        maxLength: 12,
+      slotProps={{
+        htmlInput: {
+          maxLength: 20,
+        },
       }}
       {...rest}
     />

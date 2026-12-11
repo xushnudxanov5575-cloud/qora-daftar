@@ -30,11 +30,18 @@ import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
+import PhoneField from "../components/PhoneField";
 import {
+  extractUzLocalDigits,
   formatUzPhoneInput,
   hasDuplicateUzPhone,
   normalizeUzPhoneDigits,
 } from "../utils/textHelpers";
+import {
+  getCustomerDebtSummaries,
+  isDebtOverdue,
+  normalizeSearchText,
+} from "../utils/debtUtils";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -61,6 +68,7 @@ export default function Customers({
   const [debtCustomer, setDebtCustomer] = useState(null);
   const [debtAmount, setDebtAmount] = useState("");
   const [productName, setProductName] = useState("");
+  const [debtDueDate, setDebtDueDate] = useState("");
   const [debtError, setDebtError] = useState("");
 
   // Tahrirlash oynasi
@@ -74,12 +82,19 @@ export default function Customers({
 
   const filteredCustomers = useMemo(() => {
     return customers.filter((customer) => {
-      const matchesSearch = `${customer.name} ${customer.phone}`
-        .toLowerCase()
-        .includes(search.toLowerCase());
+      const query = normalizeSearchText(search);
+      const phoneQuery = search.replace(/\D/g, "");
+      const matchesSearch =
+        !query ||
+        normalizeSearchText(`${customer.name} ${customer.phone}`).includes(query) ||
+        (phoneQuery.length > 0 &&
+          String(customer.phone || "").replace(/\D/g, "").includes(phoneQuery));
 
       if (!matchesSearch) return false;
       if (filterStatus === "active") return Number(customer.debt || 0) > 0;
+      if (filterStatus === "overdue") {
+        return getCustomerDebtSummaries(customer).some(isDebtOverdue);
+      }
       if (filterStatus === "paid") return Number(customer.debt || 0) === 0;
       return true;
     });
@@ -126,6 +141,11 @@ export default function Customers({
       type: "debt",
       title: productName.trim() || "Qo‘shimcha qarz",
       amount: numericAmount,
+      originalAmount: numericAmount,
+      paidAmount: 0,
+      remainingAmount: numericAmount,
+      status: "active",
+      dueDate: debtDueDate || null,
       date: new Date().toLocaleDateString("sv-SE"),
     };
 
@@ -144,6 +164,7 @@ export default function Customers({
     setDebtCustomer(null);
     setDebtAmount("");
     setProductName("");
+    setDebtDueDate("");
     setDebtError("");
   };
 
@@ -216,7 +237,12 @@ export default function Customers({
       </Box>
 
       {/* Filtr tugmalari */}
-      <Stack direction="row" spacing={1} sx={{ mb: 2.5 }} flexWrap="wrap" useFlexGap>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{ mb: 2.5, flexWrap: "wrap" }}
+      >
         <Button
           variant={filterStatus === "all" ? "contained" : "outlined"}
           onClick={() => setFilterStatus("all")}
@@ -245,6 +271,25 @@ export default function Customers({
         </Button>
 
         <Button
+          variant={filterStatus === "overdue" ? "contained" : "outlined"}
+          onClick={() => setFilterStatus("overdue")}
+          sx={{
+            borderRadius: 3,
+            bgcolor: filterStatus === "overdue" ? "#c62828" : "transparent",
+            borderColor: "#c62828",
+            color: filterStatus === "overdue" ? "white" : "#c62828",
+          }}
+        >
+          Muddati o‘tganlar (
+          {customers.reduce(
+            (sum, customer) =>
+              sum + getCustomerDebtSummaries(customer).filter(isDebtOverdue).length,
+            0
+          )}
+          )
+        </Button>
+
+        <Button
           variant={filterStatus === "paid" ? "contained" : "outlined"}
           onClick={() => setFilterStatus("paid")}
           sx={{
@@ -262,20 +307,139 @@ export default function Customers({
       <Paper elevation={0} sx={{ p: 2, borderRadius: 4 }}>
         <TextField
           fullWidth
-          placeholder="Ism yoki telefon raqami bo‘yicha qidirish..."
+          placeholder="Ism (lotin/kirill) yoki telefon bo‘yicha qidiring..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           sx={{ mb: 2 }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon />
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon />
+                </InputAdornment>
+              ),
+            },
           }}
         />
 
-        <TableContainer>
+        <Stack spacing={1.25} sx={{ display: { xs: "flex", md: "none" } }}>
+          {filteredCustomers.map((customer) => (
+            <Paper
+              key={customer.id}
+              variant="outlined"
+              sx={{ p: 1.5, borderRadius: 3, borderColor: "#e1e9e4" }}
+            >
+              {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
+                <Chip
+                  label="Muddati o‘tgan"
+                  size="small"
+                  color="error"
+                  sx={{ mb: 1, fontWeight: 700 }}
+                />
+              )}
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ justifyContent: "space-between" }}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+                    {customer.name}
+                  </Typography>
+                  <Typography
+                    component="a"
+                    href={`tel:${extractUzLocalDigits(customer.phone)}`}
+                    color="text.secondary"
+                    sx={{ display: "inline-block", mt: 0.5, textDecoration: "none" }}
+                  >
+                    {formatUzPhoneInput(customer.phone) || customer.phone}
+                  </Typography>
+                </Box>
+                <Chip
+                  size="small"
+                  label={formatMoney(customer.debt)}
+                  sx={{
+                    flexShrink: 0,
+                    maxWidth: "48%",
+                    fontWeight: 700,
+                    bgcolor: Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
+                    color: Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
+                  }}
+                />
+              </Stack>
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
+                {(customer.history || []).length} ta yozuv
+              </Typography>
+              <Stack
+                direction="row"
+                spacing={0.5}
+                sx={{
+                  alignItems: "center",
+                  mt: 1,
+                  pt: 1,
+                  borderTop: "1px solid #edf1ee",
+                }}
+              >
+                <Button
+                  size="small"
+                  variant="contained"
+                  onClick={() => {
+                    setDebtCustomer(customer);
+                    setDebtAmount("");
+                    setProductName("");
+                    setDebtDueDate("");
+                    setDebtError("");
+                  }}
+                  sx={{
+                    flexGrow: 1,
+                    bgcolor: "#b45309",
+                    borderRadius: 2,
+                    fontWeight: 700,
+                    textTransform: "none",
+                  }}
+                >
+                  + Qarz
+                </Button>
+                <Tooltip title="Tahrirlash">
+                  <IconButton
+                    aria-label={`${customer.name} ma’lumotlarini tahrirlash`}
+                    onClick={() => {
+                      setEditingCustomer(customer);
+                      setEditName(customer.name);
+                      setEditPhone(customer.phone);
+                      setEditError("");
+                    }}
+                    sx={{ color: "#1e5b3d" }}
+                  >
+                    <EditIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <Tooltip title="O‘chirish">
+                  <IconButton
+                    aria-label={`${customer.name}ni o‘chirish`}
+                    onClick={() => setDeletingCustomer(customer)}
+                    sx={{ color: "#c62828" }}
+                  >
+                    <DeleteIcon fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+                <IconButton
+                  aria-label={`${customer.name} profilini ochish`}
+                  onClick={() => navigate(`/customers/${customer.id}`)}
+                >
+                  <ArrowForwardIosIcon sx={{ fontSize: 15 }} />
+                </IconButton>
+              </Stack>
+            </Paper>
+          ))}
+          {filteredCustomers.length === 0 && (
+            <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>
+              Ma’lumot topilmadi
+            </Typography>
+          )}
+        </Stack>
+
+        <TableContainer sx={{ display: { xs: "none", md: "block" } }}>
           <Table>
             <TableHead>
               <TableRow>
@@ -298,25 +462,41 @@ export default function Customers({
                   <TableCell>
                     <Typography fontWeight={700}>{customer.name}</Typography>
                   </TableCell>
-                  <TableCell>{customer.phone}</TableCell>
+                  <TableCell>
+                    {formatUzPhoneInput(customer.phone) || customer.phone}
+                  </TableCell>
                   <TableCell>{(customer.history || []).length} ta</TableCell>
                   <TableCell>
-                    <Chip
-                      label={formatMoney(customer.debt)}
-                      sx={{
-                        fontWeight: 700,
-                        bgcolor:
-                          Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
-                        color:
-                          Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
-                      }}
-                    />
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      sx={{ flexWrap: "wrap" }}
+                    >
+                      <Chip
+                        label={formatMoney(customer.debt)}
+                        sx={{
+                          fontWeight: 700,
+                          bgcolor:
+                            Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
+                          color:
+                            Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
+                        }}
+                      />
+                      {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
+                        <Chip size="small" label="Muddati o‘tgan" color="error" />
+                      )}
+                    </Stack>
                   </TableCell>
                   <TableCell
                     align="right"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <Stack direction="row" spacing={0.8} justifyContent="flex-end">
+                    <Stack
+                      direction="row"
+                      spacing={0.8}
+                      sx={{ justifyContent: "flex-end" }}
+                    >
                       <Button
                         size="small"
                         variant="contained"
@@ -324,6 +504,7 @@ export default function Customers({
                           setDebtCustomer(customer);
                           setDebtAmount("");
                           setProductName("");
+                          setDebtDueDate("");
                           setDebtError("");
                         }}
                         sx={{
@@ -410,6 +591,15 @@ export default function Customers({
           />
           <TextField
             fullWidth
+            type="date"
+            label="Qaytarish sanasi (ixtiyoriy)"
+            value={debtDueDate}
+            onChange={(e) => setDebtDueDate(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            sx={{ mb: 2 }}
+          />
+          <TextField
+            fullWidth
             label="Mahsulot nomi (ixtiyoriy)"
             placeholder="Yozmasangiz ham bo‘ladi"
             value={productName}
@@ -448,12 +638,11 @@ export default function Customers({
             sx={{ mt: 1, mb: 2 }}
             autoFocus
           />
-          <TextField
-            fullWidth
+          <PhoneField
             label="Telefon raqami"
             value={phone}
-            onChange={(e) => {
-              setPhone(e.target.value);
+            onChange={(value) => {
+              setPhone(value);
               setError("");
             }}
           />
@@ -491,11 +680,10 @@ export default function Customers({
             onChange={(e) => setEditName(e.target.value)}
             sx={{ mt: 1, mb: 2 }}
           />
-          <TextField
-            fullWidth
+          <PhoneField
             label="Telefon raqami"
             value={editPhone}
-            onChange={(e) => setEditPhone(e.target.value)}
+            onChange={setEditPhone}
           />
           {editError && (
             <Alert severity="error" sx={{ mt: 2 }}>

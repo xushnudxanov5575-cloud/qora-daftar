@@ -10,6 +10,7 @@ import {
   Alert,
   Chip,
 } from "@mui/material";
+import PhoneField from "../components/PhoneField";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -135,13 +136,11 @@ export default function Account({
           sx={{ mb: 2 }}
         />
 
-        <TextField
-          fullWidth
+        <PhoneField
           label="Telefon raqami (ixtiyoriy)"
-          placeholder="+998 90 123 45 67"
           value={phone}
-          onChange={(e) => {
-            setPhone(e.target.value);
+          onChange={(value) => {
+            setPhone(value);
             setMessage("");
           }}
           sx={{ mb: 2 }}

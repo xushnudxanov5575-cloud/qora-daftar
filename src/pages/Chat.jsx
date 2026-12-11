@@ -20,7 +20,7 @@ const initialMessages = [
     text:
       "Assalomu alaykum, Admin! Barcha qarzdorlik amallarini shu chatning o‘zidan boshqarishingiz mumkin.\n\n" +
       "Namunalar:\n" +
-      "• Qarzdor qo'shish: Vali Aliyev, +998 90 111 22 33\n" +
+      "• Qarzdor qo'shish: Vali Aliyev, 90 111 22 33\n" +
       "• Qarz: Ali Valiyev, 150000, Un 50kg\n" +
       "• To'lov: Ali Valiyev, 50000\n" +
       "• Qarz holati: Ali Valiyev\n" +
@@ -34,7 +34,7 @@ const quickPrompts = [
   { label: "Jami qarz", value: "Jami qarz" },
   {
     label: "+ Qarzdor",
-    value: "Qarzdor qo'shish: Vali Aliyev, +998 90 111 22 33",
+    value: "Qarzdor qo'shish: Vali Aliyev, 90 111 22 33",
   },
   { label: "+ Qarz", value: "Qarz: Ali Valiyev, 100000" },
   { label: "+ To‘lov", value: "To'lov: Ali Valiyev, 50000" },
@@ -117,10 +117,10 @@ export default function Chat({
       const [namePart, phonePart] = body.split(",").map((s) => (s || "").trim());
 
       if (!namePart) {
-        return "Iltimos, mijoz ismini kiriting. Namuna: Qarzdor qo'shish: Vali Aliyev, +998 90 111 22 33";
+        return "Iltimos, mijoz ismini kiriting. Namuna: Qarzdor qo'shish: Vali Aliyev, 90 111 22 33";
       }
 
-      const cleanPhone = phonePart || "+998 90 000 00 00";
+      const cleanPhone = phonePart || "90 000 00 00";
       const duplicate = customers.some(
         (c) => c.phone.replace(/\s/g, "") === cleanPhone.replace(/\s/g, "")
       );
@@ -248,7 +248,7 @@ export default function Chat({
 
     return (
       "Buyruq tushunilmadi. Quyidagi formatlardan birini ishlating:\n" +
-      "• Qarzdor qo'shish: Ism Familiya, +998 90 123 45 67\n" +
+      "• Qarzdor qo'shish: Ism Familiya, 90 123 45 67\n" +
       "• Qarz: Ism Familiya, 100000\n" +
       "• To'lov: Ism Familiya, 50000\n" +
       "• Qarz holati: Ism Familiya\n" +

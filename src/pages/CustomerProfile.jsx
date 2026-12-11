@@ -28,10 +28,15 @@ import {
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import PaymentsIcon from "@mui/icons-material/Payments";
 import DeleteIcon from "@mui/icons-material/Delete";
+import PrintIcon from "@mui/icons-material/Print";
 import {
   extractUzLocalDigits,
   formatUzPhoneInput,
 } from "../utils/textHelpers";
+import {
+  getCustomerDebtSummaries,
+  isDebtOverdue,
+} from "../utils/debtUtils";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -43,6 +48,7 @@ export default function CustomerProfile({
   messages = [],
   onSendMessage,
   onNotify,
+  shopName = "Qora Daftar",
 }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -55,12 +61,15 @@ export default function CustomerProfile({
   const [quantity, setQuantity] = useState("");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [dueDate, setDueDate] = useState("");
   const [debtError, setDebtError] = useState("");
 
   const [payOpen, setPayOpen] = useState(false);
   const [payAmount, setPayAmount] = useState("");
   const [payNote, setPayNote] = useState("");
   const [payError, setPayError] = useState("");
+  const [payingDebt, setPayingDebt] = useState(null);
+  const [receiptTarget, setReceiptTarget] = useState(null);
 
   const [chatText, setChatText] = useState("");
 
@@ -93,6 +102,7 @@ export default function CustomerProfile({
     );
   }
 
+  const debtSummaries = getCustomerDebtSummaries(customer);
   const parsedNewDebt = Number(String(amount).replace(/\s/g, "")) || 0;
 
   const handleAddDebt = () => {
@@ -110,6 +120,7 @@ export default function CustomerProfile({
       amount: numericAmount,
       quantity: numericQuantity > 0 ? numericQuantity : null,
       note: note.trim(),
+      dueDate: dueDate || null,
     });
 
     onNotify?.(`${customer.name} hisobiga ${formatMoney(numericAmount)} qarz qo‘shildi`);
@@ -117,6 +128,7 @@ export default function CustomerProfile({
     setQuantity("");
     setAmount("");
     setNote("");
+    setDueDate("");
     setDebtError("");
     setDebtOpen(false);
   };
@@ -129,18 +141,52 @@ export default function CustomerProfile({
       return;
     }
 
-    if (numericPay > Number(customer.debt || 0)) {
-      setPayError("To‘lov summasi mavjud qarzdan katta bo‘lmasligi kerak");
+    const targetDebt = payingDebt
+      ? debtSummaries.find((item) => String(item.id) === String(payingDebt.id))
+      : null;
+    const availableAmount = targetDebt
+      ? Math.min(targetDebt.remainingAmount, Number(customer.debt || 0))
+      : Number(customer.debt || 0);
+
+    if (numericPay > availableAmount) {
+      setPayError("To‘lov summasi qolgan qarzdan katta bo‘lmasligi kerak");
       return;
     }
 
-    const newPayment = {
-      id: Date.now(),
-      type: "payment",
-      title: payNote.trim() || "Qisman to‘lov",
-      amount: numericPay,
-      date: new Date().toLocaleDateString("sv-SE"),
-    };
+    const paymentDate = new Date().toLocaleDateString("sv-SE");
+    const paymentEntries = [];
+    const paidByDebt = new Map();
+    const remainingByDebt = new Map();
+    let remainingPayment = numericPay;
+    const paymentTargets = targetDebt ? [targetDebt] : debtSummaries;
+
+    paymentTargets.forEach((debt) => {
+      if (remainingPayment <= 0) return;
+      const part = Math.min(debt.remainingAmount, remainingPayment);
+      if (part <= 0) return;
+      paymentEntries.push({
+        id: Date.now() + Math.random(),
+        type: "payment",
+        title: payNote.trim() || "Qarz bo‘yicha to‘lov",
+        note: payNote.trim(),
+        amount: part,
+        date: paymentDate,
+        debtId: debt.id,
+      });
+      if (!debt.isLegacyBalance) {
+        paidByDebt.set(
+          String(debt.id),
+          Number(debt.paidAmount || 0) + part
+        );
+        remainingByDebt.set(String(debt.id), debt.remainingAmount - part);
+      }
+      remainingPayment -= part;
+    });
+
+    if (remainingPayment > 0) {
+      setPayError("To‘lov summasini qarz yozuvlariga taqsimlab bo‘lmadi");
+      return;
+    }
 
     setCustomers((previousCustomers) =>
       previousCustomers.map((item) =>
@@ -148,7 +194,26 @@ export default function CustomerProfile({
           ? {
               ...item,
               debt: Number(item.debt || 0) - numericPay,
-              history: [newPayment, ...(item.history || [])],
+              history: [
+                ...paymentEntries,
+                ...(item.history || []).map((historyItem) =>
+                  paidByDebt.has(String(historyItem.id))
+                    ? {
+                        ...historyItem,
+                        originalAmount:
+                          historyItem.originalAmount ?? historyItem.amount,
+                        paidAmount: paidByDebt.get(String(historyItem.id)),
+                        remainingAmount: remainingByDebt.get(
+                          String(historyItem.id)
+                        ),
+                        status:
+                          remainingByDebt.get(String(historyItem.id)) <= 0
+                            ? "paid"
+                            : "active",
+                      }
+                    : historyItem
+                ),
+              ],
             }
           : item
       )
@@ -159,22 +224,54 @@ export default function CustomerProfile({
     setPayNote("");
     setPayError("");
     setPayOpen(false);
+    setPayingDebt(null);
   };
 
   // Tarixdagi yozuvni o'chirish va qarz balansini qayta hisoblash
   const handleDeleteHistoryItem = (historyItem) => {
     const amt = Number(historyItem.amount || 0);
     const isPayment = historyItem.type === "payment";
+    const deletedDebt = isPayment
+      ? null
+      : debtSummaries.find(
+          (debt) => String(debt.id) === String(historyItem.id)
+        );
+    const debtAmountToRemove = deletedDebt?.remainingAmount ?? amt;
 
     setCustomers((previousCustomers) =>
       previousCustomers.map((item) => {
         if (item.id !== customer.id) return item;
-        const nextHistory = (item.history || []).filter(
-          (h) => h.id !== historyItem.id
+        const filteredHistory = (item.history || []).filter(
+          (historyItem.type === "debt"
+            ? (h) =>
+                h.id !== historyItem.id &&
+                !(h.type === "payment" &&
+                  String(h.debtId) === String(historyItem.id))
+            : (h) => h.id !== historyItem.id)
         );
+        const nextHistory =
+          isPayment && historyItem.debtId != null
+            ? filteredHistory.map((entry) =>
+                entry.type === "debt" &&
+                String(entry.id) === String(historyItem.debtId)
+                  ? {
+                      ...entry,
+                      paidAmount: Math.max(
+                        0,
+                        Number(entry.paidAmount || 0) - amt
+                      ),
+                      remainingAmount: Math.min(
+                        Number(entry.originalAmount ?? entry.amount) || 0,
+                        Number(entry.remainingAmount ?? entry.amount) + amt
+                      ),
+                      status: "active",
+                    }
+                  : entry
+              )
+            : filteredHistory;
         const adjustedDebt = isPayment
           ? Number(item.debt || 0) + amt
-          : Math.max(0, Number(item.debt || 0) - amt);
+          : Math.max(0, Number(item.debt || 0) - debtAmountToRemove);
 
         return {
           ...item,
@@ -246,7 +343,12 @@ export default function CustomerProfile({
             </Typography>
           </Box>
 
-          <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+          <Stack
+            direction="row"
+            spacing={1.5}
+            useFlexGap
+            sx={{ flexWrap: "wrap" }}
+          >
             <Button
               variant="contained"
               onClick={() => setDebtOpen(true)}
@@ -265,7 +367,10 @@ export default function CustomerProfile({
               variant="contained"
               startIcon={<PaymentsIcon />}
               disabled={Number(customer.debt || 0) <= 0}
-              onClick={() => setPayOpen(true)}
+              onClick={() => {
+                setPayingDebt(null);
+                setPayOpen(true);
+              }}
               sx={{
                 bgcolor: "#ffffff",
                 color: "#173c2f",
@@ -276,6 +381,25 @@ export default function CustomerProfile({
               }}
             >
               To‘lov qabul qilish
+            </Button>
+
+            <Button
+              variant="outlined"
+              startIcon={<PrintIcon />}
+              onClick={() =>
+                setReceiptTarget({
+                  customer: true,
+                  printedAt: new Date().toLocaleDateString("uz-UZ"),
+                })
+              }
+              sx={{
+                color: "white",
+                borderColor: "rgba(255,255,255,0.7)",
+                borderRadius: 3,
+                "&:hover": { borderColor: "white", bgcolor: "rgba(255,255,255,0.1)" },
+              }}
+            >
+              Chek
             </Button>
           </Stack>
         </Box>
@@ -394,7 +518,112 @@ export default function CustomerProfile({
           Qarz va to‘lovlar tarixi
         </Typography>
 
-        <TableContainer>
+        <Stack spacing={1.25} sx={{ display: { xs: "flex", md: "none" } }}>
+          {debtSummaries.map((debt) => (
+            <Paper key={debt.id} variant="outlined" sx={{ p: 1.5, borderRadius: 3 }}>
+              <Stack
+                direction="row"
+                spacing={1}
+                sx={{ justifyContent: "space-between" }}
+              >
+                <Box sx={{ minWidth: 0 }}>
+                  <Typography fontWeight={800} sx={{ overflowWrap: "anywhere" }}>
+                    {debt.title || "Qarz"}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Sana: {debt.date || "—"}
+                    {debt.dueDate ? ` · Qaytarish: ${debt.dueDate}` : ""}
+                  </Typography>
+                </Box>
+                <Chip
+                  size="small"
+                  label={
+                    debt.remainingAmount <= 0
+                      ? "To‘langan"
+                      : isDebtOverdue(debt)
+                        ? "Muddati o‘tgan"
+                        : "Faol qarz"
+                  }
+                  color={
+                    debt.remainingAmount <= 0
+                      ? "success"
+                      : isDebtOverdue(debt)
+                        ? "error"
+                        : "warning"
+                  }
+                />
+              </Stack>
+              <Typography variant="body2" sx={{ mt: 1 }}>
+                Boshlang‘ich: {formatMoney(debt.originalAmount)}
+              </Typography>
+              <Typography variant="body2">
+                To‘langan: {formatMoney(debt.paidAmount)} · Qoldiq:{" "}
+                <strong>{formatMoney(debt.remainingAmount)}</strong>
+              </Typography>
+              {debt.paymentHistory?.map((payment) => (
+                <Typography
+                  key={payment.id}
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mt: 0.5 }}
+                >
+                  {payment.date} · {formatMoney(payment.amount)}
+                  {payment.title ? ` · ${payment.title}` : ""}
+                </Typography>
+              ))}
+              {debt.customerAcknowledgement && (
+                <Alert severity="info" sx={{ mt: 1 }}>
+                  Mijoz{" "}
+                  {debt.customerAcknowledgement.confirmed
+                    ? "ko‘rganini tasdiqladi"
+                    : "izoh qoldirdi"}
+                  {debt.customerAcknowledgement.note
+                    ? `: ${debt.customerAcknowledgement.note}`
+                    : ""}
+                </Alert>
+              )}
+              <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                {debt.remainingAmount > 0 && (
+                  <Button
+                    size="small"
+                    startIcon={<PaymentsIcon />}
+                    onClick={() => {
+                      setPayingDebt(debt);
+                      setPayAmount("");
+                      setPayNote("");
+                      setPayError("");
+                      setPayOpen(true);
+                    }}
+                  >
+                    To‘lov qabul qilish
+                  </Button>
+                )}
+                {!debt.isLegacyBalance && (
+                  <Tooltip title="Chekni ko‘rish va chop etish">
+                    <IconButton
+                      size="small"
+                      aria-label={`${customer.name} qarz cheki`}
+                      onClick={() =>
+                        setReceiptTarget({
+                          debt,
+                          payments: debt.paymentHistory || [],
+                          printedAt: new Date().toLocaleDateString("uz-UZ"),
+                        })
+                      }
+                    >
+                      <PrintIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Stack>
+            </Paper>
+          ))}
+          {debtSummaries.length === 0 && (
+            <Typography color="text.secondary">Hozircha qarz yozuvlari yo‘q</Typography>
+          )}
+        </Stack>
+
+        <TableContainer sx={{ display: { xs: "none", md: "block" } }}>
           <Table>
             <TableHead>
               <TableRow>
@@ -410,17 +639,31 @@ export default function CustomerProfile({
             <TableBody>
               {(customer.history || []).map((item) => {
                 const isPayment = item.type === "payment";
+                const debt = isPayment
+                  ? null
+                  : debtSummaries.find(
+                      (summary) => String(summary.id) === String(item.id)
+                    );
+                const debtPayments = debt?.paymentHistory || [];
                 return (
                   <TableRow key={item.id}>
                     <TableCell>{item.date}</TableCell>
                     <TableCell>
                       <Chip
                         size="small"
-                        label={isPayment ? "To‘lov" : "Qarz"}
+                        label={
+                          isPayment
+                            ? "To‘lov"
+                            : debt?.remainingAmount <= 0
+                              ? "To‘langan"
+                              : debt && isDebtOverdue(debt)
+                                ? "Muddati o‘tgan"
+                                : "Faol qarz"
+                        }
                         sx={{
                           fontWeight: 700,
-                          backgroundColor: isPayment ? "#e8f5e9" : "#fff1e6",
-                          color: isPayment ? "#1e5b3d" : "#b45309",
+                          backgroundColor: isPayment || debt?.remainingAmount <= 0 ? "#e8f5e9" : "#fff1e6",
+                          color: isPayment || debt?.remainingAmount <= 0 ? "#1e5b3d" : isDebtOverdue(debt) ? "#c62828" : "#b45309",
                         }}
                       />
                     </TableCell>
@@ -430,6 +673,60 @@ export default function CustomerProfile({
                         <Typography variant="caption" color="text.secondary">
                           {item.note}
                         </Typography>
+                      )}
+                      {debt && (
+                        <Stack spacing={0.5} sx={{ mt: 1 }}>
+                          <Typography variant="caption" color="text.secondary">
+                            Boshlang‘ich summa: {formatMoney(debt.originalAmount)}
+                            {" · "}To‘langan: {formatMoney(debt.paidAmount)}
+                            {" · "}Qoldiq: {formatMoney(debt.remainingAmount)}
+                          </Typography>
+                          {debt.dueDate && (
+                            <Stack
+                              direction="row"
+                              spacing={0.75}
+                              sx={{ alignItems: "center" }}
+                            >
+                              <Typography variant="caption">
+                                Qaytarish sanasi: {debt.dueDate}
+                              </Typography>
+                              {isDebtOverdue(debt) && (
+                                <Chip
+                                  size="small"
+                                  color="error"
+                                  label="Muddati o‘tgan"
+                                />
+                              )}
+                            </Stack>
+                          )}
+                          {debtPayments.map((payment) => (
+                            <Typography
+                              key={payment.id}
+                              variant="caption"
+                              color="text.secondary"
+                            >
+                              To‘lov: {payment.date} · {formatMoney(payment.amount)}
+                              {payment.title ? ` · ${payment.title}` : ""}
+                            </Typography>
+                          ))}
+                          {item.customerAcknowledgement && (
+                            <Alert
+                              severity="info"
+                              sx={{ mt: 0.5, py: 0, "& .MuiAlert-message": { py: 0.5 } }}
+                            >
+                              Mijoz{" "}
+                              {item.customerAcknowledgement.confirmed
+                                ? "qarzni ko‘rganini tasdiqladi"
+                                : "izoh qoldirdi"}
+                              {item.customerAcknowledgement.note
+                                ? `: ${item.customerAcknowledgement.note}`
+                                : ""}
+                              {item.customerAcknowledgement.date
+                                ? ` (${item.customerAcknowledgement.date})`
+                                : ""}
+                            </Alert>
+                          )}
+                        </Stack>
                       )}
                     </TableCell>
                     <TableCell>
@@ -445,15 +742,55 @@ export default function CustomerProfile({
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Tooltip title="Yozuvni o‘chirish">
-                        <IconButton
-                          size="small"
-                          onClick={() => handleDeleteHistoryItem(item)}
-                          sx={{ color: "#c62828" }}
-                        >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                      <Stack
+                        direction="row"
+                        spacing={0.5}
+                        sx={{ justifyContent: "flex-end" }}
+                      >
+                        {debt && (
+                          <>
+                            {debt.remainingAmount > 0 && (
+                              <Button
+                                size="small"
+                                startIcon={<PaymentsIcon />}
+                                onClick={() => {
+                                  setPayingDebt(debt);
+                                  setPayAmount("");
+                                  setPayNote("");
+                                  setPayError("");
+                                  setPayOpen(true);
+                                }}
+                              >
+                                To‘lov qabul qilish
+                              </Button>
+                            )}
+                            <Tooltip title="Chekni ko‘rish va chop etish">
+                              <IconButton
+                                size="small"
+                                aria-label={`${customer.name} qarz cheki`}
+                                onClick={() =>
+                                  setReceiptTarget({
+                                    debt,
+                                    payments: debtPayments,
+                                    printedAt: new Date().toLocaleDateString("uz-UZ"),
+                                  })
+                                }
+                              >
+                                <PrintIcon fontSize="small" />
+                              </IconButton>
+                            </Tooltip>
+                          </>
+                        )}
+                        <Tooltip title="Yozuvni o‘chirish">
+                          <IconButton
+                            size="small"
+                            onClick={() => handleDeleteHistoryItem(item)}
+                            sx={{ color: "#c62828" }}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      </Stack>
                     </TableCell>
                   </TableRow>
                 );
@@ -525,7 +862,7 @@ export default function CustomerProfile({
             value={quantity}
             onChange={(event) => setQuantity(event.target.value)}
             sx={{ mb: 2 }}
-            inputProps={{ min: 1 }}
+            slotProps={{ htmlInput: { min: 1 } }}
           />
 
           <TextField
@@ -534,6 +871,16 @@ export default function CustomerProfile({
             placeholder="Yozmasangiz ham bo‘ladi"
             value={note}
             onChange={(event) => setNote(event.target.value)}
+            sx={{ mb: 2 }}
+          />
+
+          <TextField
+            fullWidth
+            type="date"
+            label="Qaytarish sanasi (ixtiyoriy)"
+            value={dueDate}
+            onChange={(event) => setDueDate(event.target.value)}
+            InputLabelProps={{ shrink: true }}
           />
 
           {debtError && (
@@ -565,11 +912,24 @@ export default function CustomerProfile({
         fullWidth
         maxWidth="xs"
       >
-        <DialogTitle fontWeight={800}>To‘lov qabul qilish</DialogTitle>
+        <DialogTitle fontWeight={800}>
+          {payingDebt
+            ? `To‘lov qabul qilish — ${payingDebt.title}`
+            : "To‘lov qabul qilish"}
+        </DialogTitle>
 
         <DialogContent>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
-            Joriy qarz: <strong>{formatMoney(customer.debt)}</strong>
+            {payingDebt ? "Qarz qoldig‘i: " : "Joriy qarz: "}
+            <strong>
+              {formatMoney(
+                payingDebt
+                  ? debtSummaries.find(
+                      (debt) => String(debt.id) === String(payingDebt.id)
+                    )?.remainingAmount || 0
+                  : customer.debt
+              )}
+            </strong>
           </Typography>
 
           <TextField
@@ -589,12 +949,25 @@ export default function CustomerProfile({
           <Button
             size="small"
             onClick={() => {
-              setPayAmount(String(customer.debt));
+              const targetDebt = payingDebt
+                ? debtSummaries.find(
+                    (debt) => String(debt.id) === String(payingDebt.id)
+                  )
+                : null;
+              setPayAmount(String(targetDebt?.remainingAmount || customer.debt));
               setPayError("");
             }}
             sx={{ mb: 2 }}
           >
-            To‘liq yopish ({formatMoney(customer.debt)})
+            To‘liq yopish (
+            {formatMoney(
+              payingDebt
+                ? debtSummaries.find(
+                    (debt) => String(debt.id) === String(payingDebt.id)
+                  )?.remainingAmount || 0
+                : customer.debt
+            )}
+            )
           </Button>
 
           <TextField
@@ -623,6 +996,108 @@ export default function CustomerProfile({
             }}
           >
             Tasdiqlash
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog
+        open={Boolean(receiptTarget)}
+        onClose={() => setReceiptTarget(null)}
+        fullWidth
+        maxWidth="sm"
+      >
+        <DialogTitle fontWeight={800}>Chek / ma’lumotnoma</DialogTitle>
+        <DialogContent>
+          <Paper
+            className="receipt-print"
+            variant="outlined"
+            sx={{ p: { xs: 2, sm: 3 }, borderRadius: 2 }}
+          >
+            <Typography variant="h5" fontWeight={800} color="#173c2f">
+              {shopName}
+            </Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+              Qarzdor: {customer.name} · {formatUzPhoneInput(customer.phone) || customer.phone}
+            </Typography>
+            <Divider sx={{ my: 2 }} />
+            {receiptTarget?.debt ? (
+              <>
+                <Typography variant="h6" fontWeight={700}>
+                  {receiptTarget.debt.title || "Qarz"}
+                </Typography>
+                <Typography sx={{ mt: 1 }}>
+                  Sana: {receiptTarget.debt.date || "—"}
+                  {receiptTarget.debt.dueDate
+                    ? ` · Qaytarish sanasi: ${receiptTarget.debt.dueDate}`
+                    : ""}
+                </Typography>
+                <Typography sx={{ mt: 1 }}>
+                  Boshlang‘ich summa: {formatMoney(receiptTarget.debt.originalAmount)}
+                </Typography>
+                <Typography>
+                  To‘langan: {formatMoney(receiptTarget.debt.paidAmount)}
+                </Typography>
+                <Typography fontWeight={800}>
+                  Qoldiq: {formatMoney(receiptTarget.debt.remainingAmount)}
+                </Typography>
+                {receiptTarget.payments?.length > 0 && (
+                  <>
+                    <Divider sx={{ my: 2 }} />
+                    <Typography fontWeight={700}>To‘lovlar tarixi</Typography>
+                    {receiptTarget.payments.map((payment) => (
+                      <Typography key={payment.id} variant="body2" sx={{ mt: 0.75 }}>
+                        {payment.date} · {formatMoney(payment.amount)}
+                        {payment.title ? ` · ${payment.title}` : ""}
+                      </Typography>
+                    ))}
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <Typography variant="h6" fontWeight={700}>
+                  Umumiy hisob-kitob
+                </Typography>
+                <Typography sx={{ mt: 1 }}>
+                  Jami qarz qoldig‘i: {formatMoney(customer.debt)}
+                </Typography>
+                <Typography>
+                  Jami to‘langan: {formatMoney(
+                    (customer.history || [])
+                      .filter((entry) => entry.type === "payment")
+                      .reduce((sum, entry) => sum + Number(entry.amount || 0), 0)
+                  )}
+                </Typography>
+                <Divider sx={{ my: 2 }} />
+                {debtSummaries.map((debt) => (
+                  <Box key={debt.id} sx={{ mb: 1.25 }}>
+                    <Typography fontWeight={700}>
+                      {debt.title || "Qarz"}
+                    </Typography>
+                    <Typography variant="body2">
+                      Boshlang‘ich: {formatMoney(debt.originalAmount)} ·
+                      {" "}To‘langan: {formatMoney(debt.paidAmount)} ·
+                      {" "}Qoldiq: {formatMoney(debt.remainingAmount)}
+                    </Typography>
+                  </Box>
+                ))}
+              </>
+            )}
+            <Divider sx={{ my: 2 }} />
+            <Typography variant="caption" color="text.secondary">
+              Chop etilgan sana: {receiptTarget?.printedAt}
+            </Typography>
+          </Paper>
+        </DialogContent>
+        <DialogActions sx={{ p: 2 }}>
+          <Button onClick={() => setReceiptTarget(null)}>Yopish</Button>
+          <Button
+            variant="contained"
+            startIcon={<PrintIcon />}
+            onClick={() => window.print()}
+            sx={{ bgcolor: "#1e5b3d" }}
+          >
+            Chop etish
           </Button>
         </DialogActions>
       </Dialog>

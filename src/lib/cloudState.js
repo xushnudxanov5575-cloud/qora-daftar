@@ -67,3 +67,4 @@ export function subscribeCloudState(onPayload) {
     supabase.removeChannel(channel);
   };
 }
+// git commit -m "Yangilik yoki o‘zgarish tavsifi"

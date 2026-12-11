@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  formatUzLocalInput,
   hasDuplicateUzPhone,
   isValidUzPhone,
   normalizeUzPhoneDigits,
@@ -11,6 +12,8 @@ describe("Uzbek phone normalization", () => {
   it("normalizes local and country-code formats to the same number", () => {
     assert.equal(normalizeUzPhoneDigits("90 123 45 67"), "901234567");
     assert.equal(normalizeUzPhoneDigits("+998 (90) 123-45-67"), "901234567");
+    assert.equal(formatUzLocalInput("+998 (90) 123-45-67"), "90 123 45 67");
+    assert.equal(formatUzLocalInput("998"), "");
   });
 
   it("rejects incomplete or extra digits instead of silently truncating", () => {

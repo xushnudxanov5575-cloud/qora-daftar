@@ -35,7 +35,9 @@ export function hasDuplicateUzPhone(customers = [], phone = "", excludedId) {
 }
 
 export function formatUzLocalInput(value = "") {
-  const digits = extractUzLocalDigits(value);
+  let digits = String(value || "").replace(/\D/g, "");
+  if (digits.startsWith("998")) digits = digits.slice(3);
+  digits = digits.slice(0, 9);
   if (digits.length <= 2) return digits;
   if (digits.length <= 5) return `${digits.slice(0, 2)} ${digits.slice(2)}`;
   if (digits.length <= 7) {

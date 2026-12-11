@@ -34,11 +34,19 @@ import RestoreIcon from "@mui/icons-material/Restore";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
+import PhoneField from "../components/PhoneField";
 import {
+  extractUzLocalDigits,
   formatUzPhoneInput,
   hasDuplicateUzPhone,
   normalizeUzPhoneDigits,
 } from "../utils/textHelpers";
+import {
+  getCustomerDebtSummaries,
+  getCustomerTotalPaid,
+  isDebtOverdue,
+  normalizeSearchText,
+} from "../utils/debtUtils";
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("uz-UZ").format(amount) + " so‘m";
@@ -67,6 +75,7 @@ export default function Dashboard({
   const [quantity, setQuantity] = useState("");
   const [debtAmount, setDebtAmount] = useState("");
   const [debtNote, setDebtNote] = useState("");
+  const [debtDueDate, setDebtDueDate] = useState("");
   const [debtError, setDebtError] = useState("");
 
   // Tahrirlash oynasi
@@ -77,17 +86,42 @@ export default function Dashboard({
 
   // O'chirishni tasdiqlash oynasi
   const [deletingCustomer, setDeletingCustomer] = useState(null);
+  const [filterStatus, setFilterStatus] = useState("all");
 
   const filteredCustomers = useMemo(() => {
-    return customers.filter((customer) =>
-      `${customer.name} ${customer.phone}`
-        .toLowerCase()
-        .includes(search.toLowerCase())
-    );
-  }, [customers, search]);
+    const query = normalizeSearchText(search);
+    const phoneQuery = search.replace(/\D/g, "");
+    return customers.filter((customer) => {
+      const nameMatches = normalizeSearchText(
+        `${customer.name} ${customer.phone}`
+      ).includes(query);
+      const phoneMatches =
+        phoneQuery.length > 0 &&
+        String(customer.phone || "").replace(/\D/g, "").includes(phoneQuery);
+      const hasOverdue = getCustomerDebtSummaries(customer).some(isDebtOverdue);
+      if (query && !nameMatches && !phoneMatches) return false;
+      if (filterStatus === "active") return Number(customer.debt || 0) > 0;
+      if (filterStatus === "overdue") return hasOverdue;
+      if (filterStatus === "paid") return Number(customer.debt || 0) <= 0;
+      return true;
+    });
+  }, [customers, search, filterStatus]);
 
   const totalDebt = customers.reduce(
     (sum, customer) => sum + Number(customer.debt || 0),
+    0
+  );
+  const totalPaid = customers.reduce(
+    (sum, customer) => sum + getCustomerTotalPaid(customer),
+    0
+  );
+  const activeDebtorCount = customers.filter(
+    (customer) => Number(customer.debt || 0) > 0
+  ).length;
+  const overdueDebtCount = customers.reduce(
+    (sum, customer) =>
+      sum +
+      getCustomerDebtSummaries(customer).filter(isDebtOverdue).length,
     0
   );
 
@@ -133,6 +167,7 @@ export default function Dashboard({
     setQuantity("");
     setDebtAmount("");
     setDebtNote("");
+    setDebtDueDate("");
     setDebtError("");
   };
 
@@ -154,8 +189,13 @@ export default function Dashboard({
       type: "debt",
       title: cleanProduct || "Qo‘shimcha qarz",
       amount: numericAmount,
+      originalAmount: numericAmount,
+      paidAmount: 0,
+      remainingAmount: numericAmount,
+      status: "active",
       quantity: numericQuantity > 0 ? numericQuantity : null,
       note: debtNote.trim(),
+      dueDate: debtDueDate || null,
       date: new Date().toLocaleDateString("sv-SE"),
     };
 
@@ -235,27 +275,42 @@ export default function Dashboard({
 
   // Excel hisobotini yuklab olish
   const exportToExcel = () => {
-    const summaryRows = customers.map((customer, index) => ({
+    const summaryRows = filteredCustomers.map((customer, index) => ({
       "T/r": index + 1,
       "Qarzdor ismi": customer.name,
-      "Telefon raqami": customer.phone,
+      "Telefon raqami": formatUzPhoneInput(customer.phone) || customer.phone,
       "Qolgan qarz (so‘m)": Number(customer.debt || 0),
+      "Muddati o‘tgan qarz": getCustomerDebtSummaries(customer)
+        .filter(isDebtOverdue)
+        .length,
       "Yozuvlar soni": Array.isArray(customer.history)
         ? customer.history.length
         : 0,
     }));
 
     const historyRows = [];
-    customers.forEach((customer) => {
+    filteredCustomers.forEach((customer) => {
+      const debtSummaries = getCustomerDebtSummaries(customer);
       (customer.history || []).forEach((item) => {
+        const debtSummary =
+          item.type === "debt"
+            ? debtSummaries.find(
+                (debt) => String(debt.id) === String(item.id)
+              )
+            : null;
         historyRows.push({
           "Sana": item.date || "",
           "Qarzdor ismi": customer.name,
-          "Telefon raqami": customer.phone,
+          "Telefon raqami": formatUzPhoneInput(customer.phone) || customer.phone,
           "Turi": item.type === "payment" ? "To‘lov" : "Qarz",
           "Tavsif / Mahsulot": item.title || item.note || "",
           "Miqdor": item.quantity ?? "",
           "Summa (so‘m)": Number(item.amount || 0),
+          "Boshlang‘ich summa": debtSummary?.originalAmount ?? "",
+          "To‘langan summa": debtSummary?.paidAmount ?? "",
+          "Qoldiq": debtSummary?.remainingAmount ?? "",
+          "Qaytarish sanasi": item.dueDate || "",
+          "Qarz yozuvi ID": item.debtId ?? "",
         });
       });
     });
@@ -297,6 +352,12 @@ export default function Dashboard({
       version: 2,
       createdAt: new Date().toISOString(),
       customers,
+      debts: customers.flatMap((customer) =>
+        getCustomerDebtSummaries(customer).map((debt) => ({
+          ...debt,
+          customerId: customer.id,
+        }))
+      ),
       customerAccounts: JSON.parse(
         localStorage.getItem("qora-daftar-customer-accounts") || "[]"
       ),
@@ -406,7 +467,12 @@ export default function Dashboard({
           </Typography>
         </Box>
 
-        <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          useFlexGap
+          sx={{ flexWrap: "wrap" }}
+        >
           <Button
             variant="outlined"
             startIcon={<FileDownloadIcon />}
@@ -441,29 +507,37 @@ export default function Dashboard({
         </Stack>
       </Box>
 
-      {/* Jami qarzdorlik */}
-      <Paper
-        elevation={0}
+      <Box
         sx={{
-          p: 3,
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "repeat(2, minmax(0, 1fr))",
+            md: "repeat(4, minmax(0, 1fr))",
+          },
+          gap: 1.5,
           mb: 3,
-          borderRadius: 4,
-          background: "linear-gradient(135deg, #173c2f, #2f7255)",
-          color: "white",
         }}
       >
-        <Typography color="rgba(255,255,255,0.75)">
-          Jami qarzdorlik
-        </Typography>
-
-        <Typography variant="h4" fontWeight={800} sx={{ mt: 1 }}>
-          {formatMoney(totalDebt)}
-        </Typography>
-
-        <Typography sx={{ mt: 1, color: "rgba(255,255,255,0.8)" }}>
-          {customers.length} ta qarzdor
-        </Typography>
-      </Paper>
+        {[
+          { label: "Jami aktiv qarz", value: formatMoney(totalDebt), color: "#b45309" },
+          { label: "Jami to‘langan", value: formatMoney(totalPaid), color: "#1e5b3d" },
+          { label: "Faol qarzdorlar", value: `${activeDebtorCount} ta`, color: "#173c2f" },
+          { label: "Muddati o‘tgan qarzlar", value: `${overdueDebtCount} ta`, color: "#c62828" },
+        ].map((stat) => (
+          <Paper key={stat.label} elevation={0} sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 3 }}>
+            <Typography variant="body2" color="text.secondary">
+              {stat.label}
+            </Typography>
+            <Typography
+              fontWeight={800}
+              color={stat.color}
+              sx={{ mt: 0.75, fontSize: { xs: "1rem", sm: "1.25rem" }, overflowWrap: "anywhere" }}
+            >
+              {stat.value}
+            </Typography>
+          </Paper>
+        ))}
+      </Box>
 
       {/* Zaxira nusxasi */}
       <Paper elevation={0} sx={{ p: 2, mb: 3, borderRadius: 4 }}>
@@ -471,7 +545,12 @@ export default function Dashboard({
           Ma’lumotlar xavfsizligi
         </Typography>
 
-        <Stack direction="row" spacing={1.5} flexWrap="wrap" useFlexGap>
+        <Stack
+          direction="row"
+          spacing={1.5}
+          useFlexGap
+          sx={{ flexWrap: "wrap" }}
+        >
           <Button
             variant="outlined"
             startIcon={<BackupIcon />}
@@ -518,9 +597,51 @@ export default function Dashboard({
 
       {/* Qarzdorlar jadvali */}
       <Paper elevation={0} sx={{ p: 2, borderRadius: 4 }}>
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ flexWrap: "wrap", mb: 2 }}
+        >
+          {[
+            ["all", "Barchasi", customers.length],
+            ["active", "Faol qarzlar", activeDebtorCount],
+            ["overdue", "Muddati o‘tganlar", overdueDebtCount],
+            ["paid", "To‘langanlar", customers.length - activeDebtorCount],
+          ].map(([value, label, count]) => (
+            <Button
+              key={value}
+              size="small"
+              variant={filterStatus === value ? "contained" : "outlined"}
+              onClick={() => setFilterStatus(value)}
+              sx={{
+                borderRadius: 2.5,
+                borderColor: value === "overdue" ? "#c62828" : "#1e5b3d",
+                color:
+                  filterStatus === value
+                    ? "white"
+                    : value === "overdue"
+                      ? "#c62828"
+                      : "#1e5b3d",
+                bgcolor:
+                  filterStatus === value
+                    ? value === "overdue"
+                      ? "#c62828"
+                      : "#173c2f"
+                    : "transparent",
+                "&:hover": {
+                  bgcolor: filterStatus === value ? "#17462f" : "#f0f7f3",
+                },
+              }}
+            >
+              {label} ({count})
+            </Button>
+          ))}
+        </Stack>
+
         <TextField
           fullWidth
-          placeholder="Ism yoki telefon raqami bo‘yicha qidirish..."
+          placeholder="Ism (lotin/kirill) yoki telefon bo‘yicha qidiring..."
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           sx={{
@@ -536,12 +657,14 @@ export default function Dashboard({
               fontWeight: 500,
             },
           }}
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon />
-              </InputAdornment>
-            ),
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon />
+                </InputAdornment>
+              ),
+            },
           }}
         />
 
@@ -556,11 +679,21 @@ export default function Dashboard({
                 borderColor: "#e1e9e4",
               }}
             >
+              {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
+                <Chip
+                  label="Muddati o‘tgan"
+                  size="small"
+                  color="error"
+                  sx={{ mb: 1, fontWeight: 700 }}
+                />
+              )}
               <Stack
                 direction="row"
-                justifyContent="space-between"
-                alignItems="flex-start"
                 spacing={1}
+                sx={{
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                }}
               >
                 <Box sx={{ minWidth: 0 }}>
                   <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
@@ -568,7 +701,7 @@ export default function Dashboard({
                   </Typography>
                   <Typography
                     component="a"
-                    href={`tel:${customer.phone}`}
+                    href={`tel:${extractUzLocalDigits(customer.phone)}`}
                     color="text.secondary"
                     sx={{
                       display: "inline-block",
@@ -578,7 +711,7 @@ export default function Dashboard({
                       "&:hover": { textDecoration: "underline" },
                     }}
                   >
-                    {customer.phone}
+                    {formatUzPhoneInput(customer.phone) || customer.phone}
                   </Typography>
                 </Box>
                 <Chip
@@ -600,9 +733,13 @@ export default function Dashboard({
 
               <Stack
                 direction="row"
-                alignItems="center"
                 spacing={0.5}
-                sx={{ mt: 1.25, pt: 1, borderTop: "1px solid #edf1ee" }}
+                sx={{
+                  alignItems: "center",
+                  mt: 1.25,
+                  pt: 1,
+                  borderTop: "1px solid #edf1ee",
+                }}
               >
                 <Button
                   size="small"
@@ -668,7 +805,11 @@ export default function Dashboard({
             </TableHead>
 
             <TableBody>
-              {filteredCustomers.map((customer) => (
+              {filteredCustomers.map((customer) => {
+                const hasOverdue = getCustomerDebtSummaries(customer).some(
+                  isDebtOverdue
+                );
+                return (
                 <TableRow
                   key={customer.id}
                   hover
@@ -684,19 +825,31 @@ export default function Dashboard({
                     <Typography fontWeight={700}>{customer.name}</Typography>
                   </TableCell>
 
-                  <TableCell>{customer.phone}</TableCell>
+                  <TableCell>
+                    {formatUzPhoneInput(customer.phone) || customer.phone}
+                  </TableCell>
 
                   <TableCell>
-                    <Chip
-                      label={formatMoney(customer.debt)}
-                      sx={{
-                        fontWeight: 700,
-                        backgroundColor:
-                          Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
-                        color:
-                          Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
-                      }}
-                    />
+                    <Stack
+                      direction="row"
+                      spacing={1}
+                      useFlexGap
+                      sx={{ flexWrap: "wrap" }}
+                    >
+                      <Chip
+                        label={formatMoney(customer.debt)}
+                        sx={{
+                          fontWeight: 700,
+                          backgroundColor:
+                            Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
+                          color:
+                            Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
+                        }}
+                      />
+                      {hasOverdue && (
+                        <Chip size="small" label="Muddati o‘tgan" color="error" />
+                      )}
+                    </Stack>
                   </TableCell>
 
                   <TableCell
@@ -706,8 +859,10 @@ export default function Dashboard({
                     <Stack
                       direction="row"
                       spacing={0.8}
-                      justifyContent="flex-end"
-                      alignItems="center"
+                      sx={{
+                        justifyContent: "flex-end",
+                        alignItems: "center",
+                      }}
                     >
                       <Button
                         size="small"
@@ -758,7 +913,8 @@ export default function Dashboard({
                     </Stack>
                   </TableCell>
                 </TableRow>
-              ))}
+                );
+              })}
 
               {filteredCustomers.length === 0 && (
                 <TableRow>
@@ -830,7 +986,7 @@ export default function Dashboard({
             value={quantity}
             onChange={(event) => setQuantity(event.target.value)}
             sx={{ mb: 2 }}
-            inputProps={{ min: 1 }}
+            slotProps={{ htmlInput: { min: 1 } }}
           />
 
           <TextField
@@ -839,6 +995,16 @@ export default function Dashboard({
             placeholder="Yozmasangiz ham bo‘ladi"
             value={debtNote}
             onChange={(event) => setDebtNote(event.target.value)}
+            sx={{ mb: 2 }}
+          />
+
+          <TextField
+            fullWidth
+            type="date"
+            label="Qaytarish sanasi (ixtiyoriy)"
+            value={debtDueDate}
+            onChange={(event) => setDebtDueDate(event.target.value)}
+            InputLabelProps={{ shrink: true }}
           />
 
           {debtError && (
@@ -891,13 +1057,11 @@ export default function Dashboard({
             autoFocus
           />
 
-          <TextField
-            fullWidth
+          <PhoneField
             label="Telefon raqami"
-            placeholder="+998 90 123 45 67"
             value={phone}
-            onChange={(event) => {
-              setPhone(event.target.value);
+            onChange={(value) => {
+              setPhone(value);
               setError("");
             }}
           />
@@ -951,12 +1115,11 @@ export default function Dashboard({
             autoFocus
           />
 
-          <TextField
-            fullWidth
+          <PhoneField
             label="Telefon raqami"
             value={editPhone}
-            onChange={(event) => {
-              setEditPhone(event.target.value);
+            onChange={(value) => {
+              setEditPhone(value);
               setEditError("");
             }}
           />
