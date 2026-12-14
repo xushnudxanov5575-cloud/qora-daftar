@@ -34,6 +34,7 @@ export default function Settings({
   customerAccounts = [],
   messages = [],
   onRestoreBackup,
+  onClearCustomers,
   darkMode = false,
   setDarkMode,
 }) {
@@ -224,8 +225,11 @@ export default function Settings({
         "DIQQAT! Barcha qarzdorlar va qarz tarixi butunlay o‘chiriladi. Rostdan ham tozalaysizmi?"
       )
     ) {
-      setCustomers([]);
-      alert("Barcha ma'lumotlar tozalandi.");
+      if (onClearCustomers) onClearCustomers();
+      else {
+        setCustomers([]);
+        alert("Barcha ma'lumotlar tozalandi.");
+      }
     }
   };
 

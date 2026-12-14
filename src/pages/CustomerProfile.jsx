@@ -31,6 +31,7 @@ import {
   formatUzPhoneInput,
 } from "../utils/textHelpers";
 import {
+  getCustomerDebtTotals,
   getCustomerDebtSummaries,
 } from "../utils/debtUtils";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
@@ -108,6 +109,7 @@ export default function CustomerProfile({
   }
 
   const debtSummaries = getCustomerDebtSummaries(customer);
+  const debtTotals = getCustomerDebtTotals(customer);
   const handleAddDebt = (debtData) => {
     addDebt(customer.id, debtData);
     onNotify?.(
@@ -423,8 +425,21 @@ export default function CustomerProfile({
               Jami qolgan qarzi
             </Typography>
             <Typography variant="h4" fontWeight={800}>
-              {formatMoney(customer.debt)}
+              {formatMoney(debtTotals.remaining)}
             </Typography>
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={{ xs: 0.5, sm: 2 }}
+              useFlexGap
+              sx={{ mt: 1.5, flexWrap: "wrap" }}
+            >
+              <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.85)" }}>
+                Jami qarz: {formatMoney(debtTotals.totalGiven)}
+              </Typography>
+              <Typography variant="body2" sx={{ color: "rgba(255,255,255,0.85)" }}>
+                To‘langan: {formatMoney(debtTotals.totalPaid)}
+              </Typography>
+            </Stack>
           </Box>
 
           <Stack

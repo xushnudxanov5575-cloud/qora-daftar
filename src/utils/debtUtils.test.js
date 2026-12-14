@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import {
   getCustomerDebtSummaries,
+  getCustomerDebtTotals,
   getCustomerTotalPaid,
   isDebtOverdue,
   normalizeDebtRecord,
@@ -48,6 +49,27 @@ describe("debt history helpers", () => {
     assert.equal(debt.paidAmount, 25);
     assert.equal(debt.remainingAmount, 0);
     assert.equal(debt.status, "paid");
+  });
+
+  it("calculates a customer’s total given, paid, and remaining amounts", () => {
+    const totals = getCustomerDebtTotals({
+      debt: 70,
+      history: [
+        { id: 1, type: "debt", amount: 100, date: "2026-01-01" },
+        { id: 2, type: "payment", debtId: 1, amount: 30, date: "2026-01-02" },
+      ],
+    });
+
+    assert.deepEqual(totals, {
+      totalGiven: 100,
+      totalPaid: 30,
+      remaining: 70,
+    });
+
+    assert.deepEqual(
+      getCustomerDebtTotals({ debt: 80, history: [] }),
+      { totalGiven: 80, totalPaid: 0, remaining: 80 }
+    );
   });
 
   it("normalizes legacy debt records using their calculated payment history", () => {

@@ -654,14 +654,7 @@ export default function Dashboard({
         onAddDebt={openAddDebtDialog}
         onEditCustomer={openEditDialog}
         onDeleteCustomer={openDeleteDialog}
-        onDeleteMany={(customerIds) =>
-          customerIds.forEach((id) => {
-            const customer = customers.find(
-              (item) => String(item.id) === String(id)
-            );
-            if (customer) deleteCustomer(customer.id);
-          })
-        }
+        onDeleteMany={deleteCustomer}
         onOpenProfile={(customer) => navigate(`/customers/${customer.id}`)}
       />
 

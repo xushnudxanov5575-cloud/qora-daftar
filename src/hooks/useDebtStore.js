@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useReducer } from "react";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useEffect,
+  useReducer,
+} from "react";
 
 import { api, STORAGE_KEYS } from "../utils/storage.js";
 import {
@@ -6,6 +13,8 @@ import {
   normalizeDebtRecord,
 } from "../utils/debtUtils.js";
 import { mergeAccountsIntoCustomers } from "../utils/customerUtils.js";
+
+const DebtStoreContext = createContext(null);
 
 export function normalizeCustomerRecords(customers = []) {
   if (!Array.isArray(customers)) return [];
@@ -63,7 +72,7 @@ export function debtStoreReducer(state, action) {
   }
 }
 
-export default function useDebtStore({ initialCustomers }) {
+export function DebtStoreProvider({ initialCustomers, children }) {
   const [state, dispatch] = useReducer(debtStoreReducer, {
     customers: initialCustomers,
     ready: false,
@@ -103,10 +112,21 @@ export default function useDebtStore({ initialCustomers }) {
     });
   }, [state.customers, state.error, state.ready]);
 
-  return {
+  const value = {
     customers: state.customers,
     setCustomers,
     storeReady: state.ready,
     storeError: state.error,
   };
+
+  return createElement(DebtStoreContext.Provider, { value }, children);
+}
+
+export default function useDebtStore() {
+  const store = useContext(DebtStoreContext);
+  if (!store) {
+    throw new Error("useDebtStore DebtStoreProvider ichida ishlatilishi kerak");
+  }
+
+  return store;
 }

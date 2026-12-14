@@ -34,7 +34,6 @@ export default function EntryGate({
   onLoginCustomer,
   onLoginAdmin,
   onUpdateAdminCredentials,
-  onMigrateAdminPassword,
   onMigrateCustomerPassword,
   adminCredentials = { login: "admin", passwordHash: "" },
 }) {
@@ -198,22 +197,12 @@ export default function EntryGate({
       login: String(adminLogin || "").trim(),
     };
 
-    if (cleanPass === "admin123") {
+    if (!isHashedSecret(expectedSecret)) {
       setPendingAdminProfile(adminProfile);
       setChangeDefaultPasswordOpen(true);
       return;
     }
 
-    try {
-      if (!isHashedSecret(expectedSecret)) {
-        const passwordHash = await encodeSecret(cleanPass);
-        onMigrateAdminPassword?.(passwordHash);
-      }
-    } catch (error) {
-      console.error("Admin parolini xavfsiz formatga o‘tkazishda xatolik:", error);
-      setAdminError("Parolni xavfsiz yangilab bo‘lmadi. Qayta urinib ko‘ring.");
-      return;
-    }
     onLoginAdmin?.(adminProfile);
   };
 

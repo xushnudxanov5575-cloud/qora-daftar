@@ -38,6 +38,7 @@ import {
   normalizeUzPhoneDigits,
 } from "../utils/textHelpers";
 import {
+  getCustomerDebtTotals,
   getCustomerDebtSummaries,
   isDebtOverdue,
   normalizeSearchText,
@@ -317,115 +318,131 @@ export default function Customers({
         />
 
         <Stack spacing={1.25} sx={{ display: { xs: "flex", md: "none" } }}>
-          {filteredCustomers.map((customer) => (
-            <Paper
-              key={customer.id}
-              variant="outlined"
-              sx={{ p: 1.5, borderRadius: 3, borderColor: "#e1e9e4" }}
-            >
-              {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
-                <Chip
-                  label="Muddati o‘tgan"
-                  size="small"
-                  color="error"
-                  sx={{ mb: 1, fontWeight: 700 }}
-                />
-              )}
-              <Stack
-                direction="row"
-                spacing={1}
-                sx={{ justifyContent: "space-between" }}
+          {filteredCustomers.map((customer) => {
+            const totals = getCustomerDebtTotals(customer);
+            return (
+              <Paper
+                key={customer.id}
+                variant="outlined"
+                sx={{ p: 1.5, borderRadius: 3, borderColor: "#e1e9e4" }}
               >
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
-                    {customer.name}
-                  </Typography>
-                  <Typography
-                    component="a"
-                    href={`tel:${extractUzLocalDigits(customer.phone)}`}
-                    color="text.secondary"
-                    sx={{ display: "inline-block", mt: 0.5, textDecoration: "none" }}
-                  >
-                    {formatUzPhoneInput(customer.phone) || customer.phone}
-                  </Typography>
-                </Box>
-                <Chip
-                  size="small"
-                  label={formatMoney(customer.debt)}
-                  sx={{
-                    flexShrink: 0,
-                    maxWidth: "48%",
-                    fontWeight: 700,
-                    bgcolor: Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
-                    color: Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
-                  }}
-                />
-              </Stack>
-              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
-                {(customer.history || []).length} ta yozuv
-              </Typography>
-              <Stack
-                direction="row"
-                spacing={0.5}
-                sx={{
-                  alignItems: "center",
-                  mt: 1,
-                  pt: 1,
-                  borderTop: "1px solid #edf1ee",
-                }}
-              >
-                <Button
-                  size="small"
-                  variant="contained"
-                  onClick={() => {
-                    setDebtCustomer(customer);
-                    setDebtAmount("");
-                    setProductName("");
-                    setDebtDueDate("");
-                    setDebtError("");
-                  }}
-                  sx={{
-                    flexGrow: 1,
-                    bgcolor: "#b45309",
-                    borderRadius: 2,
-                    fontWeight: 700,
-                    textTransform: "none",
-                  }}
+                {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
+                  <Chip
+                    label="Muddati o‘tgan"
+                    size="small"
+                    color="error"
+                    sx={{ mb: 1, fontWeight: 700 }}
+                  />
+                )}
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  sx={{ justifyContent: "space-between" }}
                 >
-                  + Qarz
-                </Button>
-                <Tooltip title="Tahrirlash">
-                  <IconButton
-                    aria-label={`${customer.name} ma’lumotlarini tahrirlash`}
-                    onClick={() => {
-                      setEditingCustomer(customer);
-                      setEditName(customer.name);
-                      setEditPhone(customer.phone);
-                      setEditError("");
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+                      {customer.name}
+                    </Typography>
+                    <Typography
+                      component="a"
+                      href={`tel:${extractUzLocalDigits(customer.phone)}`}
+                      color="text.secondary"
+                      sx={{ display: "inline-block", mt: 0.5, textDecoration: "none" }}
+                    >
+                      {formatUzPhoneInput(customer.phone) || customer.phone}
+                    </Typography>
+                  </Box>
+                  <Chip
+                    size="small"
+                    label={formatMoney(totals.remaining)}
+                    aria-label={`Qolgan qarz: ${formatMoney(totals.remaining)}`}
+                    sx={{
+                      flexShrink: 0,
+                      maxWidth: "48%",
+                      fontWeight: 700,
+                      bgcolor: totals.remaining > 0 ? "#fff1e6" : "#e8f5e9",
+                      color: totals.remaining > 0 ? "#b45309" : "#1e5b3d",
                     }}
-                    sx={{ color: "#1e5b3d" }}
-                  >
-                    <EditIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="O‘chirish">
-                  <IconButton
-                    aria-label={`${customer.name}ni o‘chirish`}
-                    onClick={() => setDeletingCustomer(customer)}
-                    sx={{ color: "#c62828" }}
-                  >
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <IconButton
-                  aria-label={`${customer.name} profilini ochish`}
-                  onClick={() => navigate(`/customers/${customer.id}`)}
+                  />
+                </Stack>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block", mt: 0.75 }}
                 >
-                  <ArrowForwardIosIcon sx={{ fontSize: 15 }} />
-                </IconButton>
-              </Stack>
-            </Paper>
-          ))}
+                  Jami: {formatMoney(totals.totalGiven)} · To‘langan:{" "}
+                  {formatMoney(totals.totalPaid)}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  sx={{ display: "block" }}
+                >
+                  {(customer.history || []).length} ta tarix yozuvi
+                </Typography>
+                <Stack
+                  direction="row"
+                  spacing={0.5}
+                  sx={{
+                    alignItems: "center",
+                    mt: 1,
+                    pt: 1,
+                    borderTop: "1px solid #edf1ee",
+                  }}
+                >
+                  <Button
+                    size="small"
+                    variant="contained"
+                    onClick={() => {
+                      setDebtCustomer(customer);
+                      setDebtAmount("");
+                      setProductName("");
+                      setDebtDueDate("");
+                      setDebtError("");
+                    }}
+                    sx={{
+                      flexGrow: 1,
+                      bgcolor: "#b45309",
+                      borderRadius: 2,
+                      fontWeight: 700,
+                      textTransform: "none",
+                    }}
+                  >
+                    + Qarz
+                  </Button>
+                  <Tooltip title="Tahrirlash">
+                    <IconButton
+                      aria-label={`${customer.name} ma’lumotlarini tahrirlash`}
+                      onClick={() => {
+                        setEditingCustomer(customer);
+                        setEditName(customer.name);
+                        setEditPhone(customer.phone);
+                        setEditError("");
+                      }}
+                      sx={{ color: "#1e5b3d" }}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="O‘chirish">
+                    <IconButton
+                      aria-label={`${customer.name}ni o‘chirish`}
+                      onClick={() => setDeletingCustomer(customer)}
+                      sx={{ color: "#c62828" }}
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <IconButton
+                    aria-label={`${customer.name} profilini ochish`}
+                    onClick={() => navigate(`/customers/${customer.id}`)}
+                  >
+                    <ArrowForwardIosIcon sx={{ fontSize: 15 }} />
+                  </IconButton>
+                </Stack>
+              </Paper>
+            );
+          })}
           {filteredCustomers.length === 0 && (
             <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>
               Ma’lumot topilmadi
@@ -440,117 +457,124 @@ export default function Customers({
                 <TableCell>Qarzdor</TableCell>
                 <TableCell>Telefon</TableCell>
                 <TableCell>Yozuvlar</TableCell>
+                <TableCell>Jami qarz</TableCell>
+                <TableCell>To‘langan</TableCell>
                 <TableCell>Qolgan qarz</TableCell>
                 <TableCell align="right">Amallar</TableCell>
               </TableRow>
             </TableHead>
 
             <TableBody>
-              {filteredCustomers.map((customer) => (
-                <TableRow
-                  key={customer.id}
-                  hover
-                  onClick={() => navigate(`/customers/${customer.id}`)}
-                  sx={{ cursor: "pointer", "&:hover": { bgcolor: "#f0f7f3" } }}
-                >
-                  <TableCell>
-                    <Typography fontWeight={700}>{customer.name}</Typography>
-                  </TableCell>
-                  <TableCell>
-                    {formatUzPhoneInput(customer.phone) || customer.phone}
-                  </TableCell>
-                  <TableCell>{(customer.history || []).length} ta</TableCell>
-                  <TableCell>
-                    <Stack
-                      direction="row"
-                      spacing={1}
-                      useFlexGap
-                      sx={{ flexWrap: "wrap" }}
-                    >
-                      <Chip
-                        label={formatMoney(customer.debt)}
-                        sx={{
-                          fontWeight: 700,
-                          bgcolor:
-                            Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
-                          color:
-                            Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
-                        }}
-                      />
-                      {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
-                        <Chip size="small" label="Muddati o‘tgan" color="error" />
-                      )}
-                    </Stack>
-                  </TableCell>
-                  <TableCell
-                    align="right"
-                    onClick={(e) => e.stopPropagation()}
+              {filteredCustomers.map((customer) => {
+                const totals = getCustomerDebtTotals(customer);
+                return (
+                  <TableRow
+                    key={customer.id}
+                    hover
+                    onClick={() => navigate(`/customers/${customer.id}`)}
+                    sx={{ cursor: "pointer", "&:hover": { bgcolor: "#f0f7f3" } }}
                   >
-                    <Stack
-                      direction="row"
-                      spacing={0.8}
-                      sx={{ justifyContent: "flex-end" }}
-                    >
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => {
-                          setDebtCustomer(customer);
-                          setDebtAmount("");
-                          setProductName("");
-                          setDebtDueDate("");
-                          setDebtError("");
-                        }}
-                        sx={{
-                          bgcolor: "#b45309",
-                          borderRadius: 2,
-                          fontWeight: 700,
-                          textTransform: "none",
-                          "&:hover": { bgcolor: "#92400e" },
-                        }}
+                    <TableCell>
+                      <Typography fontWeight={700}>{customer.name}</Typography>
+                    </TableCell>
+                    <TableCell>
+                      {formatUzPhoneInput(customer.phone) || customer.phone}
+                    </TableCell>
+                    <TableCell>{(customer.history || []).length} ta</TableCell>
+                    <TableCell>{formatMoney(totals.totalGiven)}</TableCell>
+                    <TableCell>{formatMoney(totals.totalPaid)}</TableCell>
+                    <TableCell>
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        useFlexGap
+                        sx={{ flexWrap: "wrap" }}
                       >
-                        + Qarz
-                      </Button>
-
-                      <Tooltip title="Tahrirlash">
-                        <IconButton
-                          size="small"
-                          onClick={() => {
-                            setEditingCustomer(customer);
-                            setEditName(customer.name);
-                            setEditPhone(customer.phone);
-                            setEditError("");
+                        <Chip
+                          label={formatMoney(totals.remaining)}
+                          sx={{
+                            fontWeight: 700,
+                            bgcolor:
+                              totals.remaining > 0 ? "#fff1e6" : "#e8f5e9",
+                            color:
+                              totals.remaining > 0 ? "#b45309" : "#1e5b3d",
                           }}
-                          sx={{ color: "#1e5b3d" }}
+                        />
+                        {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
+                          <Chip size="small" label="Muddati o‘tgan" color="error" />
+                        )}
+                      </Stack>
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Stack
+                        direction="row"
+                        spacing={0.8}
+                        sx={{ justifyContent: "flex-end" }}
+                      >
+                        <Button
+                          size="small"
+                          variant="contained"
+                          onClick={() => {
+                            setDebtCustomer(customer);
+                            setDebtAmount("");
+                            setProductName("");
+                            setDebtDueDate("");
+                            setDebtError("");
+                          }}
+                          sx={{
+                            bgcolor: "#b45309",
+                            borderRadius: 2,
+                            fontWeight: 700,
+                            textTransform: "none",
+                            "&:hover": { bgcolor: "#92400e" },
+                          }}
                         >
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
+                          + Qarz
+                        </Button>
 
-                      <Tooltip title="O‘chirish">
+                        <Tooltip title="Tahrirlash">
+                          <IconButton
+                            size="small"
+                            onClick={() => {
+                              setEditingCustomer(customer);
+                              setEditName(customer.name);
+                              setEditPhone(customer.phone);
+                              setEditError("");
+                            }}
+                            sx={{ color: "#1e5b3d" }}
+                          >
+                            <EditIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+
+                        <Tooltip title="O‘chirish">
+                          <IconButton
+                            size="small"
+                            onClick={() => setDeletingCustomer(customer)}
+                            sx={{ color: "#c62828" }}
+                          >
+                            <DeleteIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+
                         <IconButton
                           size="small"
-                          onClick={() => setDeletingCustomer(customer)}
-                          sx={{ color: "#c62828" }}
+                          onClick={() => navigate(`/customers/${customer.id}`)}
                         >
-                          <DeleteIcon fontSize="small" />
+                          <ArrowForwardIosIcon sx={{ fontSize: 15 }} />
                         </IconButton>
-                      </Tooltip>
-
-                      <IconButton
-                        size="small"
-                        onClick={() => navigate(`/customers/${customer.id}`)}
-                      >
-                        <ArrowForwardIosIcon sx={{ fontSize: 15 }} />
-                      </IconButton>
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              ))}
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
 
               {filteredCustomers.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={5} align="center">
+                  <TableCell colSpan={7} align="center">
                     Ma’lumot topilmadi
                   </TableCell>
                 </TableRow>

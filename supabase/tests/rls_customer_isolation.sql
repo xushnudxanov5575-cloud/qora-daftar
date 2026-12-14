@@ -1,0 +1,156 @@
+begin;
+
+select set_config('qora_test.user_a', gen_random_uuid()::text, true);
+select set_config('qora_test.user_b', gen_random_uuid()::text, true);
+select set_config('qora_test.debt_a', gen_random_uuid()::text, true);
+select set_config('qora_test.debt_b', gen_random_uuid()::text, true);
+
+insert into auth.users (
+  instance_id,
+  id,
+  aud,
+  role,
+  email,
+  encrypted_password,
+  email_confirmed_at,
+  phone,
+  phone_confirmed_at,
+  raw_app_meta_data,
+  raw_user_meta_data,
+  created_at,
+  updated_at
+)
+values
+(
+  '00000000-0000-0000-0000-000000000000',
+  current_setting('qora_test.user_a')::uuid,
+  'authenticated',
+  'authenticated',
+  current_setting('qora_test.user_a') || '@example.invalid',
+  'disabled-test-password',
+  now(),
+  '+998 90 000 00 01',
+  now(),
+  '{"provider":"phone","providers":["phone"]}'::jsonb,
+  '{"name":"RLS Test A"}'::jsonb,
+  now(),
+  now()
+),
+(
+  '00000000-0000-0000-0000-000000000000',
+  current_setting('qora_test.user_b')::uuid,
+  'authenticated',
+  'authenticated',
+  current_setting('qora_test.user_b') || '@example.invalid',
+  'disabled-test-password',
+  now(),
+  '+998 90 000 00 02',
+  now(),
+  '{"provider":"phone","providers":["phone"]}'::jsonb,
+  '{"name":"RLS Test B"}'::jsonb,
+  now(),
+  now()
+);
+
+insert into public.debts (id, customer_name, customer_phone, total_amount)
+values
+(
+  current_setting('qora_test.debt_a')::uuid,
+  'RLS Test A',
+  '+998 90 000 00 01',
+  100
+),
+(
+  current_setting('qora_test.debt_b')::uuid,
+  'RLS Test B',
+  '+998 90 000 00 02',
+  200
+);
+
+insert into public.payments (debt_id, amount)
+values (current_setting('qora_test.debt_b')::uuid, 25);
+
+set local role authenticated;
+select set_config(
+  'request.jwt.claim.sub',
+  current_setting('qora_test.user_a'),
+  true
+);
+select set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', current_setting('qora_test.user_a'),
+    'role', 'authenticated'
+  )::text,
+  true
+);
+
+do $$
+declare
+  visible_debts integer;
+  visible_payments integer;
+  visible_view_rows integer;
+  affected_rows integer;
+begin
+  select count(*) into visible_debts from public.debts;
+  select count(*) into visible_payments from public.payments;
+  select count(*) into visible_view_rows from public.debts_view;
+
+  if visible_debts <> 1 or visible_payments <> 0 or visible_view_rows <> 1 then
+    raise exception 'Customer A ko‘rinish doirasi noto‘g‘ri';
+  end if;
+
+  update public.debts
+  set customer_comment = 'ruxsatsiz'
+  where id = current_setting('qora_test.debt_b')::uuid;
+  get diagnostics affected_rows = row_count;
+  if affected_rows <> 0 then
+    raise exception 'Customer A mijoz B qarzini yangiladi';
+  end if;
+
+  update public.debts
+  set total_amount = 101
+  where id = current_setting('qora_test.debt_a')::uuid;
+  raise exception 'Customer A qarz summasini o‘zgartira oldi';
+exception
+  when insufficient_privilege then
+    null;
+end;
+$$;
+
+reset role;
+select set_config(
+  'request.jwt.claim.sub',
+  current_setting('qora_test.user_b'),
+  true
+);
+select set_config(
+  'request.jwt.claims',
+  json_build_object(
+    'sub', current_setting('qora_test.user_b'),
+    'role', 'authenticated'
+  )::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  visible_debts integer;
+  visible_payments integer;
+  visible_remaining numeric;
+begin
+  select count(*) into visible_debts from public.debts;
+  select count(*) into visible_payments from public.payments;
+  select remaining_amount
+  into visible_remaining
+  from public.debts_view
+  where id = current_setting('qora_test.debt_b')::uuid;
+
+  if visible_debts <> 1 or visible_payments <> 1 or visible_remaining <> 175 then
+    raise exception 'Customer B izolyatsiyasi yoki to‘lov ko‘rinishi noto‘g‘ri';
+  end if;
+end;
+$$;
+
+rollback;

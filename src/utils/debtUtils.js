@@ -208,3 +208,14 @@ export function getCustomerTotalPaid(customer) {
     .filter((item) => item?.type === "payment")
     .reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0);
 }
+
+export function getCustomerDebtTotals(customer) {
+  return getCustomerDebtSummaries(customer).reduce(
+    (totals, debt) => ({
+      totalGiven: totals.totalGiven + Math.max(0, Number(debt.originalAmount) || 0),
+      totalPaid: totals.totalPaid + Math.max(0, Number(debt.paidAmount) || 0),
+      remaining: totals.remaining + Math.max(0, Number(debt.remainingAmount) || 0),
+    }),
+    { totalGiven: 0, totalPaid: 0, remaining: 0 }
+  );
+}

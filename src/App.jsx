@@ -5,6 +5,7 @@ import {
   CssBaseline,
   Snackbar,
   Alert,
+  Button,
   Box,
   CircularProgress,
   Typography,
@@ -31,7 +32,7 @@ import {
   normalizeUzPhoneDigits,
 } from "./utils/textHelpers";
 import { mergeAccountsIntoCustomers } from "./utils/customerUtils";
-import useDebtStore from "./hooks/useDebtStore";
+import useDebtStore, { DebtStoreProvider } from "./hooks/useDebtStore";
 import { api, STORAGE_KEYS } from "./utils/storage";
 import { getTodayISODate } from "./utils/formatters";
 import { parsePositiveAmount } from "./utils/validation";
@@ -119,7 +120,7 @@ function normalizeAdminCredentials(credentials) {
   return { ...defaultAdminCredentials, ...saved, passwordHash };
 }
 
-function App() {
+function AppContent() {
   const [shopName, setShopName] = useState("Qora Daftar");
   const [adminCredentials, setAdminCredentials] = useState(defaultAdminCredentials);
   const [customerAccounts, setCustomerAccounts] = useState([]);
@@ -133,6 +134,8 @@ function App() {
     message: "",
     severity: "success",
   });
+  const [undoDeleteSnapshot, setUndoDeleteSnapshot] = useState(null);
+  const [undoSnackbarKey, setUndoSnackbarKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,9 +234,7 @@ function App() {
     setToast({ open: true, message, severity });
   };
 
-  const { customers, setCustomers, storeReady, storeError } = useDebtStore({
-    initialCustomers,
-  });
+  const { customers, setCustomers, storeReady, storeError } = useDebtStore();
 
   const [cloudReady, setCloudReady] = useState(false);
   const applyingCloudUpdate = useRef(false);
@@ -529,26 +530,125 @@ function App() {
     return true;
   };
 
-  const deleteCustomer = (customerId) => {
-    const target = customers.find((c) => c.id === customerId);
-    const targetLocal = target ? extractUzLocalDigits(target.phone) : "";
+  const deleteCustomer = (customerIds) => {
+    const requestedIds = new Set(
+      (Array.isArray(customerIds) ? customerIds : [customerIds]).map(String)
+    );
+    const deletedCustomers = customers
+      .map((customer, index) => ({ customer, index }))
+      .filter(({ customer }) => requestedIds.has(String(customer.id)));
+    if (deletedCustomers.length === 0) return;
 
-    setCustomers((previous) =>
-      previous.filter((customer) => customer.id !== customerId)
+    const deletedPhones = new Set(
+      deletedCustomers
+        .map(({ customer }) => extractUzLocalDigits(customer.phone))
+        .filter(Boolean)
+    );
+    const deletedAccounts = customerAccounts
+      .map((account, index) => ({ account, index }))
+      .filter(({ account }) => deletedPhones.has(extractUzLocalDigits(account.phone)));
+    const deletedIds = new Set(
+      deletedCustomers.map(({ customer }) => String(customer.id))
     );
 
-    if (targetLocal) {
-      setCustomerAccounts((prev) =>
-        prev.filter((acc) => extractUzLocalDigits(acc.phone) !== targetLocal)
+    setCustomers((previous) =>
+      previous.filter((customer) => !deletedIds.has(String(customer.id)))
+    );
+    if (deletedPhones.size > 0) {
+      setCustomerAccounts((previous) =>
+        previous.filter(
+          (account) => !deletedPhones.has(extractUzLocalDigits(account.phone))
+        )
       );
     }
 
-    notify("Profil ro‘yxatdan o‘chirildi", "info");
+    setUndoDeleteSnapshot({
+      customers: deletedCustomers,
+      accounts: deletedAccounts,
+    });
+    setUndoSnackbarKey((previous) => previous + 1);
+    deletedCustomers.forEach(({ customer }) => {
+      void logActivity(
+        "Mijoz o‘chirildi",
+        { customerName: customer.name || "Noma’lum mijoz" },
+        authUser?.name
+      );
+    });
+  };
+
+  const clearCustomers = () => {
+    if (customers.length === 0) return;
+    setUndoDeleteSnapshot({
+      customers: customers.map((customer, index) => ({ customer, index })),
+      accounts: [],
+    });
+    setUndoSnackbarKey((previous) => previous + 1);
+    setCustomers([]);
     void logActivity(
-      "Mijoz o‘chirildi",
-      { customerName: target?.name || "Noma’lum mijoz" },
+      "Barcha mijozlar o‘chirildi",
+      { count: customers.length },
       authUser?.name
     );
+  };
+
+  const undoCustomerDeletion = () => {
+    if (!undoDeleteSnapshot) return;
+
+    const customerConflict = undoDeleteSnapshot.customers.some(
+      ({ customer: deleted }) =>
+        customers.some((current) => {
+          if (String(current.id) === String(deleted.id)) return true;
+          const deletedPhone = normalizeUzPhoneDigits(deleted.phone);
+          return (
+            deletedPhone &&
+            normalizeUzPhoneDigits(current.phone) === deletedPhone
+          );
+        })
+    );
+    const accountConflict = undoDeleteSnapshot.accounts.some(
+      ({ account: deleted }) =>
+        customerAccounts.some((current) => {
+          if (String(current.id) === String(deleted.id)) return true;
+          const deletedPhone = normalizeUzPhoneDigits(deleted.phone);
+          return (
+            deletedPhone &&
+            normalizeUzPhoneDigits(current.phone) === deletedPhone
+          );
+        })
+    );
+    if (customerConflict || accountConflict) {
+      notify(
+        "Bekor qilib bo‘lmadi: telefon raqami yoki profil qayta ishlatilgan",
+        "warning"
+      );
+      setUndoDeleteSnapshot(null);
+      return;
+    }
+
+    setCustomers((previous) => {
+      const restored = [...previous];
+      undoDeleteSnapshot.customers
+        .slice()
+        .sort((left, right) => left.index - right.index)
+        .forEach(({ customer, index }) => {
+          restored.splice(Math.min(index, restored.length), 0, customer);
+        });
+      return restored;
+    });
+    if (undoDeleteSnapshot.accounts.length > 0) {
+      setCustomerAccounts((previous) => {
+        const restored = [...previous];
+        undoDeleteSnapshot.accounts
+          .slice()
+          .sort((left, right) => left.index - right.index)
+          .forEach(({ account, index }) => {
+            restored.splice(Math.min(index, restored.length), 0, account);
+          });
+        return restored;
+      });
+    }
+    setUndoDeleteSnapshot(null);
+    notify("O‘chirish bekor qilindi", "success");
   };
 
   const updateAdminCredentials = (updatedCredentials) => {
@@ -723,21 +823,45 @@ function App() {
   };
 
   const renderToast = () => (
-    <Snackbar
-      open={toast.open}
-      autoHideDuration={3000}
-      onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-      anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-    >
-      <Alert
-        severity={toast.severity}
-        variant="filled"
+    <>
+      <Snackbar
+        open={toast.open}
+        autoHideDuration={3000}
         onClose={() => setToast((prev) => ({ ...prev, open: false }))}
-        sx={{ borderRadius: 3, fontWeight: 600 }}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
       >
-        {toast.message}
-      </Alert>
-    </Snackbar>
+        <Alert
+          severity={toast.severity}
+          variant="filled"
+          onClose={() => setToast((prev) => ({ ...prev, open: false }))}
+          sx={{ borderRadius: 3, fontWeight: 600 }}
+        >
+          {toast.message}
+        </Alert>
+      </Snackbar>
+      <Snackbar
+        key={undoSnackbarKey}
+        open={Boolean(undoDeleteSnapshot)}
+        autoHideDuration={5000}
+        onClose={() => setUndoDeleteSnapshot(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert
+          severity="info"
+          variant="filled"
+          action={
+            <Button color="inherit" size="small" onClick={undoCustomerDeletion}>
+              Bekor qilish
+            </Button>
+          }
+          sx={{ borderRadius: 3, fontWeight: 600 }}
+        >
+          {undoDeleteSnapshot?.customers.length === 1
+            ? "Mijoz o‘chirildi"
+            : `${undoDeleteSnapshot?.customers.length || 0} ta mijoz o‘chirildi`}
+        </Alert>
+      </Snackbar>
+    </>
   );
 
   if (storageError || storeError) {
@@ -796,9 +920,6 @@ function App() {
           }}
           adminCredentials={adminCredentials}
           onUpdateAdminCredentials={updateAdminCredentials}
-          onMigrateAdminPassword={(passwordHash) =>
-            setAdminCredentials((previous) => ({ ...previous, passwordHash }))
-          }
           onMigrateCustomerPassword={migrateCustomerPassword}
         />
         {renderToast()}
@@ -899,6 +1020,7 @@ function App() {
                       customerAccounts={customerAccounts}
                       messages={messages}
                       onRestoreBackup={restoreBackup}
+                      onClearCustomers={clearCustomers}
                       darkMode={darkMode}
                       setDarkMode={setDarkMode}
                     />
@@ -933,4 +1055,10 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <DebtStoreProvider initialCustomers={initialCustomers}>
+      <AppContent />
+    </DebtStoreProvider>
+  );
+}
