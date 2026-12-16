@@ -385,11 +385,11 @@ export default function CustomerProfile({
   };
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1020 }}>
+    <Box sx={{ p: 0, maxWidth: 1232 }}>
       <Button
         startIcon={<ArrowBackIcon />}
         onClick={() => navigate("/customers")}
-        sx={{ mb: 2, color: "#173c2f", fontWeight: 700 }}
+        sx={{ mb: 2, color: "text.primary", fontWeight: 700 }}
       >
         Mijozlar ro‘yxatiga qaytish
       </Button>
@@ -397,11 +397,11 @@ export default function CustomerProfile({
       <Paper
         elevation={0}
         sx={{
-          p: 3,
-          mb: 3,
-          borderRadius: 4,
-          background: "linear-gradient(135deg, #173c2f, #2f7255)",
-          color: "white",
+          p: { xs: 1.75, md: 2.5 },
+          mb: 2,
+          bgcolor: "primary.main",
+          borderColor: "primary.main",
+          color: "primary.contrastText",
         }}
       >
         <Box
@@ -452,11 +452,7 @@ export default function CustomerProfile({
               variant="contained"
               onClick={() => setDebtOpen(true)}
               sx={{
-                bgcolor: "#b45309",
-                borderRadius: 3,
-                px: 2.5,
-                py: 1.3,
-                "&:hover": { bgcolor: "#92400e" },
+                bgcolor: "warning.main",
               }}
             >
               + Yangi qarz qo‘shish
@@ -471,12 +467,8 @@ export default function CustomerProfile({
                 setPayOpen(true);
               }}
               sx={{
-                bgcolor: "#ffffff",
-                color: "#173c2f",
-                borderRadius: 3,
-                px: 2.5,
-                py: 1.3,
-                "&:hover": { bgcolor: "#e8f5e9" },
+                bgcolor: "background.paper",
+                color: "primary.main",
               }}
             >
               To‘lov qabul qilish
@@ -527,7 +519,7 @@ export default function CustomerProfile({
 
       {/* Profil ichida Admin va Mijoz o'rtasidagi chat */}
       <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
-        <Typography variant="h6" color="#173c2f" sx={{ mb: 0.5 }}>
+        <Typography variant="h6" color="text.primary" sx={{ mb: 0.5 }}>
           {customer.name} bilan chat
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -544,8 +536,9 @@ export default function CustomerProfile({
             p: 2,
             mb: 2,
             borderRadius: 3,
-            bgcolor: "#fafcfb",
-            border: "1px solid #e2eae6",
+            bgcolor: "background.default",
+            border: 1,
+            borderColor: "divider",
             display: "flex",
             flexDirection: "column",
             gap: 1.2,
@@ -562,9 +555,10 @@ export default function CustomerProfile({
                   px: 2,
                   py: 1.2,
                   borderRadius: 3,
-                  bgcolor: isAdmin ? "#1e5b3d" : "white",
-                  color: isAdmin ? "white" : "#173c2f",
-                  border: isAdmin ? "none" : "1px solid #d9e4de",
+                  bgcolor: isAdmin ? "secondary.main" : "background.paper",
+                  color: isAdmin ? "common.white" : "text.primary",
+                  border: 1,
+                  borderColor: isAdmin ? "secondary.main" : "divider",
                 }}
               >
                 <Typography
@@ -620,12 +614,7 @@ export default function CustomerProfile({
           <Button
             variant="contained"
             onClick={handleSendAdminMessage}
-            sx={{
-              bgcolor: "#1e5b3d",
-              px: 3,
-              borderRadius: 2.5,
-              "&:hover": { bgcolor: "#17462f" },
-            }}
+            color="secondary"
           >
             Yuborish
           </Button>
@@ -635,10 +624,10 @@ export default function CustomerProfile({
       <Paper elevation={0} sx={{ p: 2, borderRadius: 4 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ justifyContent: "space-between", alignItems: { sm: "center" } }}>
           <Box>
-            <Typography variant="h6" color="#173c2f">Qarz va to‘lovlar tarixi</Typography>
+            <Typography variant="h6" color="text.primary">Qarz va to‘lovlar tarixi</Typography>
             <Typography variant="body2" color="text.secondary">Har bir qarz va to‘lov yozuvlarini ko‘ring.</Typography>
           </Box>
-          <Button variant="outlined" onClick={() => setHistoryOpen(true)} sx={{ borderColor: "#1e5b3d", color: "#1e5b3d" }}>
+          <Button variant="outlined" onClick={() => setHistoryOpen(true)} color="primary">
             Tarixni ko‘rish
           </Button>
         </Stack>

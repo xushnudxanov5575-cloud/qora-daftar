@@ -70,6 +70,24 @@ values
 insert into public.payments (debt_id, amount)
 values (current_setting('qora_test.debt_b')::uuid, 25);
 
+do $$
+declare
+  payment_rejected boolean := false;
+begin
+  begin
+    insert into public.payments (debt_id, amount)
+    values (current_setting('qora_test.debt_a')::uuid, 101);
+  exception
+    when check_violation then
+      payment_rejected := true;
+  end;
+
+  if not payment_rejected then
+    raise exception 'Qarz qoldig‘idan ortiq to‘lov qabul qilindi';
+  end if;
+end;
+$$;
+
 set local role authenticated;
 select set_config(
   'request.jwt.claim.sub',
@@ -91,6 +109,8 @@ declare
   visible_payments integer;
   visible_view_rows integer;
   affected_rows integer;
+  update_rejected boolean := false;
+  profile_change_rejected boolean := false;
 begin
   select count(*) into visible_debts from public.debts;
   select count(*) into visible_payments from public.payments;
@@ -98,6 +118,22 @@ begin
 
   if visible_debts <> 1 or visible_payments <> 0 or visible_view_rows <> 1 then
     raise exception 'Customer A ko‘rinish doirasi noto‘g‘ri';
+  end if;
+
+  perform public.update_debt_customer_feedback(
+    current_setting('qora_test.debt_a')::uuid,
+    true,
+    'Qarz tasdiqlandi'
+  );
+  if not exists (
+    select 1
+    from public.debts
+    where id = current_setting('qora_test.debt_a')::uuid
+      and customer_confirmed
+      and customer_confirmed_at is not null
+      and customer_comment = 'Qarz tasdiqlandi'
+  ) then
+    raise exception 'Mijoz o‘z qarzi uchun tasdiq yoki izohni yangilay olmadi';
   end if;
 
   update public.debts
@@ -108,13 +144,32 @@ begin
     raise exception 'Customer A mijoz B qarzini yangiladi';
   end if;
 
-  update public.debts
-  set total_amount = 101
-  where id = current_setting('qora_test.debt_a')::uuid;
-  raise exception 'Customer A qarz summasini o‘zgartira oldi';
-exception
-  when insufficient_privilege then
-    null;
+  begin
+    update public.debts
+    set total_amount = 101
+    where id = current_setting('qora_test.debt_a')::uuid;
+  exception
+    when insufficient_privilege then
+      update_rejected := true;
+  end;
+
+  if not update_rejected then
+    raise exception 'Customer A qarz summasini o‘zgartira oldi';
+  end if;
+
+  begin
+    update public.profiles
+    set role = 'admin',
+        phone = '+998 90 000 00 02'
+    where id = auth.uid();
+  exception
+    when insufficient_privilege then
+      profile_change_rejected := true;
+  end;
+
+  if not profile_change_rejected then
+    raise exception 'Customer A profil roli yoki telefonini o‘zgartira oldi';
+  end if;
 end;
 $$;
 

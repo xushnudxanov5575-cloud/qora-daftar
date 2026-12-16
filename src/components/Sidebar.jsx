@@ -9,16 +9,24 @@ import {
   Chip,
   Button,
 } from "@mui/material";
+import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
+import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import BarChartOutlinedIcon from "@mui/icons-material/BarChartOutlined";
+import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
+import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 
 const adminMenuItems = [
-  { label: "Qarzlar", path: "/", badge: "count" },
-  { label: "Mijozlar", path: "/customers", badge: null },
-  { label: "Hisobotlar", path: "/analytics", badge: null },
-  { label: "Sozlamalar", path: "/settings", badge: null },
+  { label: "Bosh sahifa", path: "/", icon: <HomeOutlinedIcon /> },
+  { label: "Qarzlar", path: "/#qarzlar", icon: <ReceiptLongOutlinedIcon />, badge: "count" },
+  { label: "Mijozlar", path: "/customers", icon: <GroupsOutlinedIcon /> },
+  { label: "Hisobotlar", path: "/analytics", icon: <BarChartOutlinedIcon /> },
+  { label: "Faoliyat jurnali", path: "/settings#faoliyat-jurnali", icon: <HistoryOutlinedIcon /> },
+  { label: "Sozlamalar", path: "/settings", icon: <SettingsOutlinedIcon /> },
 ];
 
 const customerMenuItems = [
-  { label: "Mening kabinetim", path: "/portal", badge: null },
+  { label: "Qarzlarim", path: "/portal", icon: <ReceiptLongOutlinedIcon /> },
 ];
 
 export default function Sidebar({
@@ -43,7 +51,7 @@ export default function Sidebar({
         width: "100%",
         height: "100%",
         minHeight: "100vh",
-        bgcolor: "#173c2f",
+        bgcolor: "primary.main",
         color: "white",
         display: "flex",
         flexDirection: "column",
@@ -54,10 +62,10 @@ export default function Sidebar({
       <Box>
         <Box sx={{ mb: 2, px: 1 }}>
           <Typography variant="h5" fontWeight={800} letterSpacing={0.5}>
-            {shopName}
+            Qora Daftar
           </Typography>
           <Typography variant="caption" sx={{ color: "rgba(255,255,255,0.72)" }}>
-            {isAdmin ? "Admin boshqaruv paneli" : "Mijoz shaxsiy kabineti"}
+            {shopName}
           </Typography>
         </Box>
 
@@ -76,7 +84,7 @@ export default function Sidebar({
               fontWeight: 800,
               fontSize: 11,
               mb: 0.8,
-              bgcolor: isAdmin ? "#2f7255" : "#d97706",
+              bgcolor: isAdmin ? "secondary.main" : "warning.main",
               color: "white",
             }}
           />
@@ -96,24 +104,33 @@ export default function Sidebar({
           {menuItems.map((item) => {
             const isActive =
               item.path === "/"
-                ? location.pathname === "/"
-                : location.pathname.startsWith(item.path);
+              ? location.pathname === "/" && !location.hash
+              : item.path === "/#qarzlar"
+                ? location.pathname === "/" && location.hash === "#qarzlar"
+                : item.path === "/settings#faoliyat-jurnali"
+                  ? location.pathname === "/settings" &&
+                    location.hash === "#faoliyat-jurnali"
+                  : location.pathname.startsWith(item.path);
 
             return (
               <ListItemButton
                 key={item.path}
                 onClick={() => navigate(item.path)}
                 sx={{
-                  borderRadius: 2.5,
-                  mb: 0.8,
-                  px: 2,
-                  py: 1.2,
-                  bgcolor: isActive ? "#2f7255" : "transparent",
+                borderRadius: 2,
+                mb: 0.6,
+                px: 1.5,
+                py: 1,
+                minHeight: 44,
+                bgcolor: isActive ? "secondary.main" : "transparent",
                   "&:hover": {
-                    bgcolor: isActive ? "#2f7255" : "rgba(255,255,255,0.08)",
+                  bgcolor: isActive ? "secondary.main" : "rgba(255,255,255,0.08)",
                   },
                 }}
               >
+              <Box sx={{ display: "flex", mr: 1.5, color: "rgba(255,255,255,0.85)" }}>
+                {item.icon}
+              </Box>
                 <ListItemText
                   primary={item.label}
                   slotProps={{
@@ -149,8 +166,8 @@ export default function Sidebar({
           sx={{
             textTransform: "none",
             fontWeight: 700,
-            borderRadius: 2.5,
-            py: 1,
+            borderRadius: 2,
+            minHeight: 44,
             color: "white",
             borderColor: "rgba(255,255,255,0.28)",
             "&:hover": {
@@ -159,7 +176,7 @@ export default function Sidebar({
             },
           }}
         >
-          Profil / Rolni almashtirish
+          Chiqish
         </Button>
       </Box>
     </Box>

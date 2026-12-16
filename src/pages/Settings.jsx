@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import * as XLSX from "xlsx";
 import {
   Box,
@@ -38,6 +39,7 @@ export default function Settings({
   darkMode = false,
   setDarkMode,
 }) {
+  const { hash } = useLocation();
   const [tempShopName, setTempShopName] = useState(shopName);
   const [shopNameDirty, setShopNameDirty] = useState(false);
   const [savedAlert, setSavedAlert] = useState(false);
@@ -55,6 +57,14 @@ export default function Settings({
   const [credentialsSaving, setCredentialsSaving] = useState(false);
   const [auditEntries, setAuditEntries] = useState([]);
   const [auditError, setAuditError] = useState("");
+
+  useEffect(() => {
+    if (hash !== "#faoliyat-jurnali") return;
+    document.getElementById("faoliyat-jurnali")?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [hash]);
 
   useEffect(() => {
     let cancelled = false;
@@ -234,16 +244,16 @@ export default function Settings({
   };
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 720 }}>
-      <Typography variant="h4" fontWeight={800} color="#173c2f" sx={{ mb: 0.5 }}>
+    <Box sx={{ p: 0, maxWidth: 900 }}>
+      <Typography variant="h4" color="text.primary" sx={{ mb: 0.5 }}>
         Sozlamalar
       </Typography>
       <Typography color="text.secondary" sx={{ mb: 3 }}>
         Admin xavfsizligi, do‘kon ma’lumotlari va zaxira nusxalar
       </Typography>
 
-      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
-        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 1 }}>
+      <Paper sx={{ p: { xs: 1.75, md: 2.5 }, mb: 2 }}>
+        <Typography variant="h6" color="text.primary" sx={{ mb: 1 }}>
           Ko‘rinish
         </Typography>
         <FormControlLabel
@@ -258,8 +268,8 @@ export default function Settings({
       </Paper>
 
       {/* Admin login va paroli */}
-      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
-        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+      <Paper sx={{ p: { xs: 1.75, md: 2.5 }, mb: 2 }}>
+        <Typography variant="h6" color="text.primary" sx={{ mb: 2 }}>
           Admin kirish paroli (Xavfsizlik)
         </Typography>
 
@@ -293,7 +303,7 @@ export default function Settings({
             disabled={credentialsSaving}
             sx={{
               alignSelf: "flex-start",
-              bgcolor: "#173c2f",
+              bgcolor: "primary.main",
               px: 3,
               borderRadius: 2.5,
               fontWeight: 700,
@@ -316,8 +326,8 @@ export default function Settings({
       </Paper>
 
       {/* Do'kon nomi */}
-      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
-        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+      <Paper sx={{ p: { xs: 1.75, md: 2.5 }, mb: 2 }}>
+        <Typography variant="h6" color="text.primary" sx={{ mb: 2 }}>
           Do‘kon nomi
         </Typography>
 
@@ -335,11 +345,7 @@ export default function Settings({
             variant="contained"
             onClick={handleSaveShopName}
             sx={{
-              bgcolor: "#1e5b3d",
-              px: 3,
-              borderRadius: 2.5,
-              fontWeight: 700,
-              "&:hover": { bgcolor: "#17462f" },
+              bgcolor: "secondary.main",
             }}
           >
             Saqlash
@@ -354,8 +360,8 @@ export default function Settings({
       </Paper>
 
       {/* Ma'lumotlar eksporti va zaxira */}
-      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
-        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 1 }}>
+      <Paper sx={{ p: { xs: 1.75, md: 2.5 }, mb: 2 }}>
+        <Typography variant="h6" color="text.primary" sx={{ mb: 1 }}>
           Zaxira nusxa va Excel
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 2 }}>
@@ -377,7 +383,7 @@ export default function Settings({
             variant="outlined"
             startIcon={<BackupIcon />}
             onClick={exportBackup}
-            sx={{ borderColor: "#1e5b3d", color: "#1e5b3d", borderRadius: 2.5 }}
+            color="secondary"
           >
             JSON zaxira olish
           </Button>
@@ -386,7 +392,7 @@ export default function Settings({
             component="label"
             variant="outlined"
             startIcon={<RestoreIcon />}
-            sx={{ borderColor: "#1e5b3d", color: "#1e5b3d", borderRadius: 2.5 }}
+            color="secondary"
           >
             JSON zaxiradan tiklash
             <input
@@ -401,15 +407,15 @@ export default function Settings({
             variant="outlined"
             startIcon={<FileDownloadIcon />}
             onClick={exportExcel}
-            sx={{ borderColor: "#1e5b3d", color: "#1e5b3d", borderRadius: 2.5 }}
+            color="secondary"
           >
             Excel yuklab olish
           </Button>
         </Stack>
       </Paper>
 
-      <Paper elevation={0} sx={{ p: 3, mb: 3, borderRadius: 4 }}>
-        <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 1 }}>
+      <Paper id="faoliyat-jurnali" sx={{ p: { xs: 1.75, md: 2.5 }, mb: 2 }}>
+        <Typography variant="h6" color="text.primary" sx={{ mb: 1 }}>
           Faoliyat jurnali
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -442,8 +448,8 @@ export default function Settings({
       </Paper>
 
       {/* Xavfli hudud */}
-      <Paper elevation={0} sx={{ p: 3, borderRadius: 4 }}>
-        <Typography variant="h6" fontWeight={800} color="#c62828" sx={{ mb: 1 }}>
+      <Paper sx={{ p: { xs: 1.75, md: 2.5 } }}>
+        <Typography variant="h6" color="error.main" sx={{ mb: 1 }}>
           Ma’lumotlarni tozalash
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 2 }}>

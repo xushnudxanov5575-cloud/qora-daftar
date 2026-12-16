@@ -131,11 +131,13 @@ export default function HistoryDialog({
                       <Chip
                         size="small"
                         label={isPayment ? "To‘lov" : debt?.remainingAmount <= 0 ? "To‘langan" : overdue ? "Muddati o‘tgan" : "Faol qarz"}
-                        sx={{
-                          fontWeight: 700,
-                          backgroundColor: isPayment || debt?.remainingAmount <= 0 ? "#e8f5e9" : "#fff1e6",
-                          color: isPayment || debt?.remainingAmount <= 0 ? "#1e5b3d" : overdue ? "#c62828" : "#b45309",
-                        }}
+                        color={
+                          isPayment || debt?.remainingAmount <= 0
+                            ? "success"
+                            : overdue
+                              ? "error"
+                              : "warning"
+                        }
                       />
                     </TableCell>
                     <TableCell>
@@ -179,7 +181,7 @@ export default function HistoryDialog({
                     </TableCell>
                     <TableCell>{item.quantity ? `${item.quantity} ta` : "—"}</TableCell>
                     <TableCell align="right">
-                      <Typography fontWeight={700} color={isPayment ? "#1e5b3d" : "#b45309"}>
+                      <Typography fontWeight={700} color={isPayment ? "secondary.main" : "warning.main"}>
                         {isPayment ? "-" : "+"}{formatMoney(item.amount)}
                       </Typography>
                     </TableCell>
@@ -198,7 +200,7 @@ export default function HistoryDialog({
                           </Tooltip>
                         )}
                         <Tooltip title="Yozuvni o‘chirish">
-                          <IconButton size="small" onClick={() => onDelete(item)} sx={{ color: "#c62828" }}>
+                          <IconButton size="small" color="error" onClick={() => onDelete(item)}>
                             <DeleteIcon fontSize="small" />
                           </IconButton>
                         </Tooltip>

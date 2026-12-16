@@ -268,7 +268,7 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
         <Button
           variant="contained"
           onClick={handleSubmit}
-          sx={{ bgcolor: "#b45309", "&:hover": { bgcolor: "#92400e" } }}
+          color="warning"
         >
           Qarzga qo‘shish
         </Button>

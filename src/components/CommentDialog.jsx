@@ -45,7 +45,7 @@ export default function CommentDialog({ open, debt, onClose, onSubmit }) {
         <Button
           variant="contained"
           onClick={() => submit(true)}
-          sx={{ bgcolor: "#1e5b3d" }}
+          color="secondary"
         >
           Tasdiqlayman / Ko‘rdim
         </Button>

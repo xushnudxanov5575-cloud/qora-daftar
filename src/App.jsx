@@ -935,6 +935,7 @@ function AppContent() {
       <BrowserRouter>
         <ResponsiveLayout
           title={shopName}
+          authUser={authUser}
           sidebarContent={
             <Sidebar
               customers={customers}
@@ -961,6 +962,10 @@ function AppContent() {
                       messages={messages}
                       shopName={shopName}
                       adminCredentials={adminCredentials}
+                      authUser={authUser}
+                      darkMode={darkMode}
+                      setDarkMode={setDarkMode}
+                      onLogout={() => setAuthUser(null)}
                     />
                   }
                 />
@@ -1042,6 +1047,7 @@ function AppContent() {
                       onSendMessage={handleSendDirectMessage}
                       onAcknowledgeDebt={acknowledgeDebt}
                       onLogout={() => setAuthUser(null)}
+                      shopName={shopName}
                     />
                   }
                 />

@@ -14,13 +14,16 @@ import {
   DialogActions,
   Alert,
   Stack,
+  MenuItem,
+  Chip,
 } from "@mui/material";
 
-import PersonAddIcon from "@mui/icons-material/PersonAdd";
 import BackupIcon from "@mui/icons-material/Backup";
 import RestoreIcon from "@mui/icons-material/Restore";
-import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import FileUploadIcon from "@mui/icons-material/FileUpload";
+import DarkModeOutlinedIcon from "@mui/icons-material/DarkModeOutlined";
+import LightModeOutlinedIcon from "@mui/icons-material/LightModeOutlined";
+import LogoutOutlinedIcon from "@mui/icons-material/LogoutOutlined";
 import PhoneField from "../components/PhoneField";
 import StatsCards from "../components/StatsCards";
 import DebtForm from "../components/DebtForm";
@@ -73,6 +76,10 @@ export default function Dashboard({
   messages = [],
   shopName = "Qora Daftar",
   adminCredentials,
+  authUser,
+  darkMode = false,
+  setDarkMode,
+  onLogout,
 }) {
   const navigate = useNavigate();
 
@@ -91,6 +98,9 @@ export default function Dashboard({
   const [error, setError] = useState("");
 
   const [debtCustomer, setDebtCustomer] = useState(null);
+  const [debtSelectorOpen, setDebtSelectorOpen] = useState(false);
+  const [selectedDebtCustomerId, setSelectedDebtCustomerId] = useState("");
+  const [monthAnchor] = useState(() => new Date());
 
   // Tahrirlash oynasi
   const [editingCustomer, setEditingCustomer] = useState(null);
@@ -141,6 +151,43 @@ export default function Dashboard({
       getCustomerDebtSummaries(customer).filter(isDebtOverdue).length,
     0
   );
+  const summaryMonths = useMemo(() => {
+    return Array.from({ length: 3 }, (_unused, index) => {
+      const month = new Date(
+        monthAnchor.getFullYear(),
+        monthAnchor.getMonth() - 2 + index,
+        1
+      );
+      const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
+      const transactions = customers.flatMap((customer) =>
+        (customer.history || []).filter((item) =>
+          String(item.date || "").startsWith(key)
+        )
+      );
+      return {
+        key,
+        label: month.toLocaleDateString("uz-UZ", { month: "short" }),
+        given: transactions
+          .filter((item) => item.type !== "payment")
+          .reduce((sum, item) => sum + Number(item.amount || 0), 0),
+        paid: transactions
+          .filter((item) => item.type === "payment")
+          .reduce((sum, item) => sum + Number(item.amount || 0), 0),
+      };
+    });
+  }, [customers, monthAnchor]);
+  const topDebtors = useMemo(
+    () =>
+      customers
+        .filter((customer) => Number(customer.debt || 0) > 0)
+        .sort((left, right) => Number(right.debt || 0) - Number(left.debt || 0))
+        .slice(0, 3),
+    [customers]
+  );
+  const monthlyMax = Math.max(
+    1,
+    ...summaryMonths.flatMap((month) => [month.given, month.paid])
+  );
 
   // Yangi qarzdorni saqlash
   const handleAddCustomer = () => {
@@ -179,6 +226,24 @@ export default function Dashboard({
   const openAddDebtDialog = (event, customer) => {
     event.stopPropagation();
     setDebtCustomer(customer);
+  };
+
+  const openNewDebtSelector = () => {
+    if (customers.length === 0) {
+      setOpen(true);
+      return;
+    }
+    setSelectedDebtCustomerId(String(customers[0].id));
+    setDebtSelectorOpen(true);
+  };
+
+  const continueWithSelectedCustomer = () => {
+    const selected = customers.find(
+      (customer) => String(customer.id) === selectedDebtCustomerId
+    );
+    if (!selected) return;
+    setDebtCustomer(selected);
+    setDebtSelectorOpen(false);
   };
 
   const handleSaveQuickDebt = (debtData) => {
@@ -491,85 +556,85 @@ export default function Dashboard({
   };
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }}>
-      <Box
-        sx={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 2,
-          mb: 3,
-        }}
-      >
-        <Box>
-          <Typography variant="h4" fontWeight={800} color="#173c2f">
-            Qarzlar
-          </Typography>
-
-          <Typography color="text.secondary" sx={{ mt: 1 }}>
-            Do‘koningizdagi qarzdorlar va qarzlar holati
-          </Typography>
-        </Box>
-
-        <Stack
-          direction="row"
-          spacing={1.5}
-          useFlexGap
-          sx={{ flexWrap: "wrap" }}
+    <Box sx={{ p: 0 }}>
+      <Paper sx={{ p: { xs: 1.5, md: 2.5 }, mb: 2, display: { xs: "none", md: "block" } }}>
+        <Box
+          sx={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: { xs: "flex-start", lg: "center" },
+            flexDirection: { xs: "column", lg: "row" },
+            gap: 1.5,
+          }}
         >
-          <Button
-            variant="outlined"
-            startIcon={<FileDownloadIcon />}
-            onClick={exportToExcel}
-            sx={{
-              borderColor: "#1e5b3d",
-              color: "#1e5b3d",
-              borderRadius: 3,
-              fontWeight: 700,
-              px: 2,
-              py: 1.25,
-            }}
+          <Box sx={{ minWidth: 0 }}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+              <Typography variant="h5" color="text.primary">
+                Qora Daftar
+              </Typography>
+              <Chip size="small" color="primary" label="ADMIN" />
+            </Stack>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {authUser?.name || "Do‘kon Admini"} · {authUser?.phone || shopName}
+            </Typography>
+          </Box>
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: "wrap", width: { xs: "100%", lg: "auto" } }}
           >
-            Excel eksport
-          </Button>
-          <Button
-            component="label"
-            variant="outlined"
-            startIcon={<FileUploadIcon />}
-            sx={{
-              borderColor: "#1e5b3d",
-              color: "#1e5b3d",
-              borderRadius: 3,
-              fontWeight: 700,
-            }}
-          >
-            Excel import
-            <input
-              hidden
-              type="file"
-              accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-              onChange={handleImportExcel}
-            />
-          </Button>
-
-          <Button
-            variant="contained"
-            startIcon={<PersonAddIcon />}
-            onClick={() => setOpen(true)}
-            sx={{
-              bgcolor: "#1e5b3d",
-              borderRadius: 3,
-              fontWeight: 700,
-              px: 2.5,
-              py: 1.3,
-              "&:hover": { bgcolor: "#17462f" },
-            }}
-          >
-            Qarzdor qo‘shish
-          </Button>
-        </Stack>
-      </Box>
+            <Button
+              variant="outlined"
+              onClick={() => setDarkMode?.(!darkMode)}
+              startIcon={darkMode ? <LightModeOutlinedIcon /> : <DarkModeOutlinedIcon />}
+            >
+              Tungi rejim
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<BackupIcon />}
+              onClick={exportBackup}
+            >
+              Zaxira (JSON)
+            </Button>
+            <Button
+              component="label"
+              variant="outlined"
+              startIcon={<RestoreIcon />}
+            >
+              JSON tiklash
+              <input
+                hidden
+                type="file"
+                accept=".json,application/json"
+                onChange={importBackup}
+              />
+            </Button>
+            <Button
+              component="label"
+              variant="outlined"
+              startIcon={<FileUploadIcon />}
+            >
+              Excel import
+              <input
+                hidden
+                type="file"
+                accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                onChange={handleImportExcel}
+              />
+            </Button>
+            <Button
+              variant="outlined"
+              color="error"
+              startIcon={<LogoutOutlinedIcon />}
+              onClick={onLogout}
+            >
+              Chiqish
+            </Button>
+          </Stack>
+        </Box>
+      </Paper>
 
       {excelImportMessage && (
         <Alert
@@ -583,65 +648,14 @@ export default function Dashboard({
       <DueReminderBanner customers={customers} />
       <StatsCards customers={customers} />
 
-      {/* Zaxira nusxasi */}
-      <Paper elevation={0} sx={{ p: 2, mb: 3, borderRadius: 4 }}>
-        <Typography fontWeight={800} color="#173c2f" sx={{ mb: 1.5 }}>
-          Ma’lumotlar xavfsizligi
-        </Typography>
-
-        <Stack
-          direction="row"
-          spacing={1.5}
-          useFlexGap
-          sx={{ flexWrap: "wrap" }}
-        >
-          <Button
-            variant="outlined"
-            startIcon={<BackupIcon />}
-            onClick={exportBackup}
-            sx={{
-              borderColor: "#1e5b3d",
-              color: "#1e5b3d",
-              borderRadius: 3,
-              fontWeight: 700,
-            }}
-          >
-            Zaxira nusxasini olish
-          </Button>
-
-          <Button
-            component="label"
-            variant="outlined"
-            startIcon={<RestoreIcon />}
-            sx={{
-              borderColor: "#1e5b3d",
-              color: "#1e5b3d",
-              borderRadius: 3,
-              fontWeight: 700,
-            }}
-          >
-            Zaxiradan tiklash
-            <input
-              hidden
-              type="file"
-              accept=".json,application/json"
-              onChange={importBackup}
-            />
-          </Button>
-        </Stack>
-
-        <Typography
-          variant="caption"
-          color="text.secondary"
-          sx={{ display: "block", mt: 1.5 }}
-        >
-          Zaxira faylida barcha qarzdorlar, qarzlar va to‘lovlar tarixi saqlanadi.
-        </Typography>
-        <Alert severity="info" sx={{ mt: 1.5 }}>
-          Admin va mijoz parollarining xeshlari xavfsizlik uchun zaxiraga kiritilmaydi.
-        </Alert>
-      </Paper>
-
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 2fr) minmax(260px, 0.9fr)" },
+          alignItems: "start",
+          gap: 2,
+        }}
+      >
       <DebtTable
         customers={customers}
         filteredCustomers={filteredCustomers}
@@ -656,7 +670,155 @@ export default function Dashboard({
         onDeleteCustomer={openDeleteDialog}
         onDeleteMany={deleteCustomer}
         onOpenProfile={(customer) => navigate(`/customers/${customer.id}`)}
+        onAddNewDebt={openNewDebtSelector}
+        onExport={exportToExcel}
       />
+      <Stack
+        spacing={2}
+        sx={{ display: { xs: "none", md: "flex" } }}
+      >
+        <Paper sx={{ p: 2.5 }}>
+          <Typography variant="h6" color="text.primary" sx={{ mb: 0.25 }}>
+            Oylik hisobot
+          </Typography>
+          <Typography variant="caption" color="text.secondary">
+            Oxirgi 3 oy (so‘m)
+          </Typography>
+          <Box
+            role="img"
+            aria-label="Oxirgi 3 oyda berilgan va qaytgan qarzlar"
+            sx={{
+              display: "flex",
+              alignItems: "flex-end",
+              justifyContent: "space-around",
+              height: 120,
+              mt: 2,
+              borderBottom: 1,
+              borderColor: "divider",
+            }}
+          >
+            {summaryMonths.map((month) => (
+              <Box
+                key={month.key}
+                sx={{
+                  height: "100%",
+                  width: "28%",
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "flex-end",
+                }}
+              >
+                <Box sx={{ display: "flex", alignItems: "flex-end", gap: 0.5, height: "100%" }}>
+                  <Box
+                    title={`Berilgan: ${formatMoney(month.given)}`}
+                    sx={{
+                      width: 14,
+                      height: `${Math.max(3, (month.given / monthlyMax) * 100)}%`,
+                      bgcolor: "warning.main",
+                      borderRadius: "4px 4px 0 0",
+                    }}
+                  />
+                  <Box
+                    title={`Qaytgan: ${formatMoney(month.paid)}`}
+                    sx={{
+                      width: 14,
+                      height: `${Math.max(3, (month.paid / monthlyMax) * 100)}%`,
+                      bgcolor: "secondary.main",
+                      borderRadius: "4px 4px 0 0",
+                    }}
+                  />
+                </Box>
+                <Typography variant="caption" sx={{ mt: 0.75, whiteSpace: "nowrap" }}>
+                  {month.label}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+          <Stack direction="row" spacing={1.5} sx={{ mt: 1.5 }}>
+            <Typography variant="caption" color="warning.main">● Berilgan</Typography>
+            <Typography variant="caption" color="secondary.main">● Qaytgan</Typography>
+          </Stack>
+        </Paper>
+        <Paper sx={{ p: 2.5 }}>
+          <Typography variant="h6" color="text.primary" sx={{ mb: 1 }}>
+            Top qarzdorlar
+          </Typography>
+          {topDebtors.length === 0 ? (
+            <Typography variant="body2" color="text.secondary">
+              Hozircha qarzdorlar yo‘q
+            </Typography>
+          ) : (
+            <Stack divider={<Box sx={{ borderBottom: 1, borderColor: "custom.subtleDivider" }} />}>
+              {topDebtors.map((customer, index) => (
+                <Box
+                  key={customer.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => navigate(`/customers/${customer.id}`)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      navigate(`/customers/${customer.id}`);
+                    }
+                  }}
+                  sx={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 1,
+                    py: 1.25,
+                    cursor: "pointer",
+                  }}
+                >
+                  <Typography variant="body2" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                    {index + 1}. {customer.name}
+                  </Typography>
+                  <Typography variant="body2" fontWeight={700} color="warning.main" sx={{ flexShrink: 0 }}>
+                    {formatMoney(customer.debt)}
+                  </Typography>
+                </Box>
+              ))}
+            </Stack>
+          )}
+        </Paper>
+      </Stack>
+      </Box>
+
+      <Dialog
+        open={debtSelectorOpen}
+        onClose={() => setDebtSelectorOpen(false)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle>Qarz qo‘shish uchun mijoz tanlang</DialogTitle>
+        <DialogContent>
+          <TextField
+            select
+            fullWidth
+            label="Mijoz"
+            value={selectedDebtCustomerId}
+            onChange={(event) => setSelectedDebtCustomerId(event.target.value)}
+            sx={{ mt: 1 }}
+          >
+            {customers.map((customer) => (
+              <MenuItem key={customer.id} value={String(customer.id)}>
+                {customer.name} · {formatUzPhoneInput(customer.phone) || customer.phone}
+              </MenuItem>
+            ))}
+          </TextField>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button onClick={() => setDebtSelectorOpen(false)}>Bekor qilish</Button>
+          <Button
+            variant="contained"
+            color="warning"
+            onClick={continueWithSelectedCustomer}
+            disabled={!selectedDebtCustomerId}
+          >
+            Davom etish
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <DebtForm
         key={`${Boolean(debtCustomer)}-${debtCustomer?.id || "none"}`}
@@ -714,10 +876,7 @@ export default function Dashboard({
           <Button
             variant="contained"
             onClick={handleAddCustomer}
-            sx={{
-              bgcolor: "#1e5b3d",
-              "&:hover": { bgcolor: "#17462f" },
-            }}
+            color="secondary"
           >
             Saqlash
           </Button>
@@ -772,10 +931,7 @@ export default function Dashboard({
           <Button
             variant="contained"
             onClick={handleSaveEdit}
-            sx={{
-              bgcolor: "#1e5b3d",
-              "&:hover": { bgcolor: "#17462f" },
-            }}
+            color="secondary"
           >
             Saqlash
           </Button>

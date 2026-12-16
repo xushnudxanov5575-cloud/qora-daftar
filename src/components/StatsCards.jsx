@@ -7,7 +7,7 @@ import {
 } from "../utils/debtUtils";
 import { formatMoney } from "../utils/formatters";
 
-export default function StatsCards({ customers }) {
+export default function StatsCards({ customers = [] }) {
   const totalDebt = customers.reduce(
     (sum, customer) => sum + Number(customer.debt || 0),
     0
@@ -25,10 +25,10 @@ export default function StatsCards({ customers }) {
     0
   );
   const stats = [
-    { label: "Jami aktiv qarz", value: formatMoney(totalDebt), color: "#b45309" },
-    { label: "Jami to‘langan", value: formatMoney(totalPaid), color: "#1e5b3d" },
-    { label: "Faol qarzdorlar", value: `${activeDebtorCount} ta`, color: "#173c2f" },
-    { label: "Muddati o‘tgan qarzlar", value: `${overdueDebtCount} ta`, color: "#c62828" },
+    { label: "QOLGAN QARZ", value: formatMoney(totalDebt), color: "warning.main" },
+    { label: "TO‘LANGAN", value: formatMoney(totalPaid), color: "secondary.main" },
+    { label: "FAOL QARZDORLAR", value: `${activeDebtorCount} ta`, color: "primary.main" },
+    { label: "MUDDATI O‘TGANLAR", value: `${overdueDebtCount} ta`, color: "error.main" },
   ];
 
   return (
@@ -37,27 +37,32 @@ export default function StatsCards({ customers }) {
         display: "grid",
         gridTemplateColumns: {
           xs: "repeat(2, minmax(0, 1fr))",
-          md: "repeat(4, minmax(0, 1fr))",
+          lg: "repeat(auto-fit, minmax(220px, 1fr))",
         },
-        gap: 1.5,
-        mb: 3,
+        gap: { xs: 1.25, md: 2 },
+        mb: 2,
       }}
     >
       {stats.map((stat) => (
         <Paper
           key={stat.label}
           elevation={0}
-          sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 3 }}
+          sx={{ p: { xs: 1.5, sm: 2.5 }, minHeight: 104 }}
         >
-          <Typography variant="body2" color="text.secondary">
+          <Typography
+            variant="overline"
+            color="text.secondary"
+            sx={{ display: "block", lineHeight: 1.3 }}
+          >
             {stat.label}
           </Typography>
           <Typography
             fontWeight={800}
             color={stat.color}
             sx={{
-              mt: 0.75,
-              fontSize: { xs: "1rem", sm: "1.25rem" },
+              mt: 1,
+              fontSize: { xs: 17, sm: 24 },
+              lineHeight: 1.25,
               overflowWrap: "anywhere",
             }}
           >

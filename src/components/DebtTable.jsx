@@ -21,13 +21,22 @@ import {
   Typography,
 } from "@mui/material";
 import SearchIcon from "@mui/icons-material/Search";
-import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
+import AddIcon from "@mui/icons-material/Add";
 
 import { extractUzLocalDigits, formatUzPhoneInput } from "../utils/textHelpers";
 import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
 import { formatMoney } from "../utils/formatters";
+
+function getDueDate(customer) {
+  return (
+    getCustomerDebtSummaries(customer)
+      .filter((debt) => Number(debt.remainingAmount) > 0 && debt.dueDate)
+      .map((debt) => debt.dueDate)
+      .sort()[0] || ""
+  );
+}
 
 export default function DebtTable({
   customers,
@@ -43,6 +52,8 @@ export default function DebtTable({
   onDeleteCustomer,
   onDeleteMany,
   onOpenProfile,
+  onAddNewDebt,
+  onExport,
 }) {
   const [sortBy, setSortBy] = useState("name");
   const [sortDirection, setSortDirection] = useState("asc");
@@ -51,8 +62,18 @@ export default function DebtTable({
   const [selectedIds, setSelectedIds] = useState([]);
   const sortedCustomers = useMemo(() => {
     return [...filteredCustomers].sort((a, b) => {
-      const left = sortBy === "debt" ? Number(a.debt || 0) : String(a[sortBy] || "");
-      const right = sortBy === "debt" ? Number(b.debt || 0) : String(b[sortBy] || "");
+      const left =
+        sortBy === "debt"
+          ? Number(a.debt || 0)
+          : sortBy === "dueDate"
+            ? getDueDate(a)
+            : String(a[sortBy] || "");
+      const right =
+        sortBy === "debt"
+          ? Number(b.debt || 0)
+          : sortBy === "dueDate"
+            ? getDueDate(b)
+            : String(b[sortBy] || "");
       const result =
         typeof left === "number"
           ? left - right
@@ -109,76 +130,102 @@ export default function DebtTable({
   ];
 
   return (
-    <Paper elevation={0} sx={{ p: 2, borderRadius: 4 }}>
-      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap", mb: 2 }}>
-        {filters.map(([value, label]) => (
+    <Paper id="qarzlar" elevation={0} sx={{ p: { xs: 1.5, md: 2.5 } }}>
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: 1.5,
+          mb: 2,
+        }}
+      >
+        <Typography variant="h6" color="text.primary">
+          Qarzlar va to‘lovlar ({filteredCustomers.length})
+        </Typography>
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ display: { xs: "none", md: "flex" } }}
+        >
           <Button
+            variant="contained"
+            color="warning"
+            onClick={onAddNewDebt}
+          >
+            + Yangi qarz
+          </Button>
+          <Button variant="outlined" onClick={onExport}>
+            Excel eksport
+          </Button>
+        </Stack>
+      </Box>
+      <Stack
+        direction="row"
+        spacing={1}
+        useFlexGap
+        sx={{
+          flexWrap: { xs: "nowrap", md: "wrap" },
+          overflowX: { xs: "auto", md: "visible" },
+          mb: 1.5,
+          pb: 0.5,
+          scrollbarWidth: "thin",
+        }}
+      >
+        {filters.map(([value, label]) => (
+          <Chip
             key={value}
-            size="small"
-            variant={filterStatus === value ? "contained" : "outlined"}
+            clickable
+            color={filterStatus === value ? (value === "overdue" ? "error" : "success") : "default"}
+            label={`${label} (${countByStatus[value]})`}
             onClick={() => {
               onFilterChange(value);
               setPage(0);
               setSelectedIds([]);
             }}
-            sx={{
-              borderRadius: 2.5,
-              borderColor: value === "overdue" ? "#c62828" : "#1e5b3d",
-              color:
-                filterStatus === value
-                  ? "white"
-                  : value === "overdue"
-                    ? "#c62828"
-                    : "#1e5b3d",
-              bgcolor:
-                filterStatus === value
-                  ? value === "overdue"
-                    ? "#c62828"
-                    : "#173c2f"
-                  : "transparent",
-              "&:hover": {
-                bgcolor: filterStatus === value ? "#17462f" : "#f0f7f3",
-              },
-            }}
+            sx={{ flexShrink: 0 }}
           >
-            {label} ({countByStatus[value]})
-          </Button>
+          </Chip>
         ))}
       </Stack>
-      <TextField
-        fullWidth
-        placeholder="Ism (lotin/kirill) yoki telefon bo‘yicha qidiring..."
-        value={search}
-        onChange={(event) => {
-          onSearchChange(event.target.value);
-          setPage(0);
-          setSelectedIds([]);
-        }}
+      <Box
         sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "minmax(0, 1fr) auto", md: "1fr" },
+          gap: 1,
           mb: 2,
-          "& .MuiInputBase-root": {
-            minHeight: { xs: 56, sm: 58, md: 60 },
-            borderRadius: 3,
-          },
-          "& .MuiInputBase-input": {
-            px: 1,
-            py: { xs: 1.6, sm: 1.8 },
-            fontSize: { xs: "0.95rem", sm: "1rem" },
-            fontWeight: 500,
-          },
         }}
-        slotProps={{
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchIcon />
-              </InputAdornment>
-            ),
-          },
-        }}
-      />
+      >
+        <TextField
+          fullWidth
+          placeholder="Ism yoki telefon bo‘yicha qidiring..."
+          value={search}
+          onChange={(event) => {
+            onSearchChange(event.target.value);
+            setPage(0);
+            setSelectedIds([]);
+          }}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        <Button
+          variant="contained"
+          color="warning"
+          onClick={onAddNewDebt}
+          sx={{ display: { xs: "inline-flex", md: "none" }, whiteSpace: "nowrap" }}
+        >
+          + Qarz
+        </Button>
+      </Box>
       {selectedIds.length > 0 && (
-        <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 2 }}>
+        <Stack direction="row" spacing={1} sx={{ mb: 2, alignItems: "center" }}>
           <Typography variant="body2" color="text.secondary">
             {selectedIds.length} ta tanlandi
           </Typography>
@@ -190,86 +237,103 @@ export default function DebtTable({
       <Stack spacing={1.25} sx={{ display: { xs: "flex", md: "none" } }}>
         {visibleCustomers.map((customer) => {
           const overdue = getCustomerDebtSummaries(customer).some(isDebtOverdue);
+          const paid = Number(customer.debt || 0) <= 0;
+          const dueDate = getDueDate(customer);
           return (
             <Paper
               key={customer.id}
               variant="outlined"
-              sx={{ p: 1.5, borderRadius: 3, borderColor: "#e1e9e4" }}
+              sx={{ p: 1.5, borderColor: "divider" }}
             >
-              {overdue && (
-                <Chip
-                  label="Muddati o‘tgan"
-                  size="small"
-                  color="error"
-                  sx={{ mb: 1, fontWeight: 700 }}
-                />
-              )}
-              <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "flex-start" }}>
-                <Checkbox
-                  size="small"
-                  checked={selectedIds.includes(String(customer.id))}
-                  onChange={() => toggleSelection(customer.id)}
-                  slotProps={{ input: { "aria-label": `${customer.name}ni tanlash` } }}
-                />
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+              <Stack spacing={1}>
+                <Stack direction="row" spacing={1} sx={{ justifyContent: "space-between", alignItems: "center" }}>
+                  <Stack direction="row" spacing={0.75} sx={{ minWidth: 0, alignItems: "center" }}>
+                    <Checkbox
+                      size="small"
+                      checked={selectedIds.includes(String(customer.id))}
+                      onChange={() => toggleSelection(customer.id)}
+                      slotProps={{ input: { "aria-label": `${customer.name}ni tanlash` } }}
+                    />
+                    <Typography fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
                     {customer.name}
-                  </Typography>
-                  <Typography
+                    </Typography>
+                  </Stack>
+                  <Chip
+                    size="small"
+                    color={overdue ? "error" : paid ? "success" : "warning"}
+                    label={overdue ? "Muddati o‘tgan" : paid ? "To‘langan" : "Faol"}
+                    sx={{ flexShrink: 0 }}
+                  />
+                </Stack>
+                <Typography variant="body2" color="text.secondary" sx={{ pl: 4.5 }}>
+                  <Box
                     component="a"
                     href={`tel:${extractUzLocalDigits(customer.phone)}`}
-                    color="text.secondary"
-                    sx={{ display: "inline-block", mt: 0.5, fontSize: "0.9rem", textDecoration: "none" }}
+                    sx={{ color: "inherit", textDecoration: "none" }}
                   >
                     {formatUzPhoneInput(customer.phone) || customer.phone}
-                  </Typography>
-                </Box>
-                <Chip
-                  label={formatMoney(customer.debt)}
-                  size="small"
-                  sx={{
-                    flexShrink: 0,
-                    maxWidth: "48%",
-                    fontWeight: 700,
-                    bgcolor: Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9",
-                    color: Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d",
-                    "& .MuiChip-label": { overflow: "hidden", textOverflow: "ellipsis" },
-                  }}
-                />
-              </Stack>
-              <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", mt: 1.25, pt: 1, borderTop: "1px solid #edf1ee" }}>
-                <Button
-                  size="small"
-                  variant="contained"
-                  onClick={(event) => onAddDebt(event, customer)}
-                  sx={{ flexGrow: 1, bgcolor: "#b45309", borderRadius: 2, fontWeight: 700, textTransform: "none", "&:hover": { bgcolor: "#92400e" } }}
-                >
-                  + Qarz qo‘shish
-                </Button>
-                <Tooltip title="Tahrirlash">
-                  <IconButton aria-label={`${customer.name} ma’lumotlarini tahrirlash`} onClick={(event) => onEditCustomer(event, customer)} sx={{ color: "#1e5b3d" }}>
-                    <EditIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="O‘chirish">
-                  <IconButton aria-label={`${customer.name}ni o‘chirish`} onClick={(event) => onDeleteCustomer(event, customer)} sx={{ color: "#c62828" }}>
-                    <DeleteIcon fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-                <Tooltip title="Profilni ochish">
-                  <IconButton aria-label={`${customer.name} profilini ochish`} onClick={() => onOpenProfile(customer)} sx={{ color: "#789087" }}>
-                    <ArrowForwardIosIcon sx={{ fontSize: 15 }} />
-                  </IconButton>
-                </Tooltip>
+                  </Box>
+                  {" · Qolgan: "}
+                  <Box component="strong" sx={{ color: "text.primary" }}>
+                    {formatMoney(customer.debt)}
+                  </Box>
+                  {dueDate ? ` · Muddat: ${dueDate}` : ""}
+                </Typography>
+                <Stack direction="row" spacing={1}>
+                  <Button
+                    fullWidth
+                    variant="contained"
+                    onClick={() => onOpenProfile(customer)}
+                  >
+                    To‘lov
+                  </Button>
+                  <Button
+                    fullWidth
+                    variant="outlined"
+                    onClick={() => onOpenProfile(customer)}
+                  >
+                    Chek
+                  </Button>
+                </Stack>
+                <Stack direction="row" sx={{ justifyContent: "flex-end" }}>
+                  <Tooltip title="Yangi qarz qo‘shish">
+                    <IconButton
+                      aria-label={`${customer.name}ga qarz qo‘shish`}
+                      onClick={(event) => onAddDebt(event, customer)}
+                    >
+                      <AddIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Tahrirlash">
+                    <IconButton aria-label={`${customer.name} ma’lumotlarini tahrirlash`} onClick={(event) => onEditCustomer(event, customer)}>
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="O‘chirish">
+                    <IconButton aria-label={`${customer.name}ni o‘chirish`} onClick={(event) => onDeleteCustomer(event, customer)} color="error">
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                </Stack>
               </Stack>
             </Paper>
           );
         })}
-        {sortedCustomers.length === 0 && (
-          <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>
-            Qarzdor topilmadi
-          </Typography>
-        )}
+        {sortedCustomers.length === 0 &&
+          (customers.length === 0 ? (
+            <Paper sx={{ p: 2.5, textAlign: "center" }}>
+              <Typography color="text.secondary" sx={{ mb: 1.5 }}>
+                Hozircha qarz yozuvi yo‘q.
+              </Typography>
+              <Button variant="contained" color="warning" onClick={onAddNewDebt}>
+                Birinchi qarzni qo‘shish
+              </Button>
+            </Paper>
+          ) : (
+            <Typography color="text.secondary" textAlign="center" sx={{ py: 3 }}>
+              Qidiruv bo‘yicha mijoz topilmadi
+            </Typography>
+          ))}
       </Stack>
       <TableContainer sx={{ display: { xs: "none", md: "block" } }}>
         <Table>
@@ -291,14 +355,15 @@ export default function DebtTable({
                 />
               </TableCell>
               <TableCell>
-                <TableSortLabel active={sortBy === "name"} direction={sortBy === "name" ? sortDirection : "asc"} onClick={() => toggleSort("name")}>Qarzdor</TableSortLabel>
-              </TableCell>
-              <TableCell>
-                <TableSortLabel active={sortBy === "phone"} direction={sortBy === "phone" ? sortDirection : "asc"} onClick={() => toggleSort("phone")}>Telefon</TableSortLabel>
+                <TableSortLabel active={sortBy === "name"} direction={sortBy === "name" ? sortDirection : "asc"} onClick={() => toggleSort("name")}>Mijoz</TableSortLabel>
               </TableCell>
               <TableCell>
                 <TableSortLabel active={sortBy === "debt"} direction={sortBy === "debt" ? sortDirection : "desc"} onClick={() => toggleSort("debt")}>Qolgan qarz</TableSortLabel>
               </TableCell>
+              <TableCell>
+                <TableSortLabel active={sortBy === "dueDate"} direction={sortBy === "dueDate" ? sortDirection : "asc"} onClick={() => toggleSort("dueDate")}>Muddat</TableSortLabel>
+              </TableCell>
+              <TableCell>Holati</TableCell>
               <TableCell align="right">Amallar</TableCell>
             </TableRow>
           </TableHead>
@@ -310,7 +375,7 @@ export default function DebtTable({
                   key={customer.id}
                   hover
                   onClick={() => onOpenProfile(customer)}
-                  sx={{ cursor: "pointer", "&:hover": { backgroundColor: "#f0f7f3" } }}
+                  sx={{ cursor: "pointer", "&:hover": { backgroundColor: "action.hover" } }}
                 >
                   <TableCell padding="checkbox" onClick={(event) => event.stopPropagation()}>
                     <Checkbox
@@ -320,30 +385,46 @@ export default function DebtTable({
                       slotProps={{ input: { "aria-label": `${customer.name}ni tanlash` } }}
                     />
                   </TableCell>
-                  <TableCell><Typography fontWeight={700}>{customer.name}</Typography></TableCell>
-                  <TableCell>{formatUzPhoneInput(customer.phone) || customer.phone}</TableCell>
                   <TableCell>
-                    <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-                      <Chip
-                        label={formatMoney(customer.debt)}
-                        sx={{ fontWeight: 700, backgroundColor: Number(customer.debt) > 0 ? "#fff1e6" : "#e8f5e9", color: Number(customer.debt) > 0 ? "#b45309" : "#1e5b3d" }}
-                      />
-                      {overdue && <Chip size="small" label="Muddati o‘tgan" color="error" />}
-                    </Stack>
+                    <Typography fontWeight={700}>{customer.name}</Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {formatUzPhoneInput(customer.phone) || customer.phone}
+                      {customer.history?.find((item) => item.type === "debt")?.title
+                        ? ` · ${customer.history.find((item) => item.type === "debt").title}`
+                        : ""}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>
+                    <Typography fontWeight={700} color={Number(customer.debt) > 0 ? "warning.main" : "success.main"}>
+                      {formatMoney(customer.debt)}
+                    </Typography>
+                  </TableCell>
+                  <TableCell>{getDueDate(customer) || "—"}</TableCell>
+                  <TableCell>
+                    <Chip
+                      size="small"
+                      color={overdue ? "error" : Number(customer.debt) > 0 ? "warning" : "success"}
+                      label={overdue ? "Muddati o‘tgan" : Number(customer.debt) > 0 ? "Faol" : "To‘langan"}
+                    />
                   </TableCell>
                   <TableCell align="right" onClick={(event) => event.stopPropagation()}>
-                    <Stack direction="row" spacing={0.8} sx={{ justifyContent: "flex-end", alignItems: "center" }}>
-                      <Button size="small" variant="contained" onClick={(event) => onAddDebt(event, customer)} sx={{ bgcolor: "#b45309", borderRadius: 2, fontWeight: 700, textTransform: "none", px: 1.5, "&:hover": { bgcolor: "#92400e" } }}>
-                        + Qarz qo‘shish
+                    <Stack direction="row" spacing={0.5} sx={{ justifyContent: "flex-end", alignItems: "center" }}>
+                      <Button size="small" variant="contained" onClick={() => onOpenProfile(customer)}>
+                        To‘lov
                       </Button>
+                      <Button size="small" variant="outlined" onClick={() => onOpenProfile(customer)}>
+                        Chek
+                      </Button>
+                      <Tooltip title="Yangi qarz qo‘shish">
+                        <IconButton size="small" aria-label={`${customer.name}ga qarz qo‘shish`} onClick={(event) => onAddDebt(event, customer)}>
+                          <AddIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
                       <Tooltip title="Tahrirlash">
-                        <IconButton size="small" onClick={(event) => onEditCustomer(event, customer)} sx={{ color: "#1e5b3d" }}><EditIcon fontSize="small" /></IconButton>
+                        <IconButton size="small" onClick={(event) => onEditCustomer(event, customer)}><EditIcon fontSize="small" /></IconButton>
                       </Tooltip>
                       <Tooltip title="O‘chirish">
-                        <IconButton size="small" onClick={(event) => onDeleteCustomer(event, customer)} sx={{ color: "#c62828" }}><DeleteIcon fontSize="small" /></IconButton>
-                      </Tooltip>
-                      <Tooltip title="Profil">
-                        <IconButton size="small" onClick={() => onOpenProfile(customer)}><ArrowForwardIosIcon sx={{ fontSize: 15, color: "#789087" }} /></IconButton>
+                        <IconButton size="small" color="error" onClick={(event) => onDeleteCustomer(event, customer)}><DeleteIcon fontSize="small" /></IconButton>
                       </Tooltip>
                     </Stack>
                   </TableCell>
@@ -351,7 +432,20 @@ export default function DebtTable({
               );
             })}
             {filteredCustomers.length === 0 && (
-              <TableRow><TableCell colSpan={5} align="center">Qarzdor topilmadi</TableCell></TableRow>
+              <TableRow>
+                <TableCell colSpan={6} align="center" sx={{ py: 4 }}>
+                  {customers.length === 0 ? (
+                    <Stack spacing={1} sx={{ alignItems: "center" }}>
+                      <Typography color="text.secondary">Hozircha qarz yozuvi yo‘q.</Typography>
+                      <Button variant="contained" color="warning" onClick={onAddNewDebt}>
+                        Birinchi qarzni qo‘shish
+                      </Button>
+                    </Stack>
+                  ) : (
+                    "Qidiruv bo‘yicha mijoz topilmadi"
+                  )}
+                </TableCell>
+              </TableRow>
             )}
           </TableBody>
         </Table>

@@ -86,7 +86,7 @@ export default function PaymentDialog({
         <Button
           variant="contained"
           onClick={handleSubmit}
-          sx={{ bgcolor: "#1e5b3d", "&:hover": { bgcolor: "#17462f" } }}
+          color="secondary"
         >
           Tasdiqlash
         </Button>

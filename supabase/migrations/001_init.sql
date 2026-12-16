@@ -1,3 +1,38 @@
+do $$
+begin
+  if to_regclass('public.debts') is not null and (
+    not exists (
+      select 1
+      from pg_attribute
+      where attrelid = to_regclass('public.debts')
+        and attname = 'customer_phone'
+        and not attisdropped
+    )
+    or exists (
+      select 1
+      from pg_attribute
+      where attrelid = to_regclass('public.debts')
+        and attname in ('paid_amount', 'remaining_amount')
+        and not attisdropped
+    )
+  ) then
+    raise exception
+      'Mavjud public.debts eski sxemada. Avval zaxira oling va eski qarz jadvalini alohida migratsiya qiling.';
+  end if;
+
+  if to_regclass('public.debt_items') is not null and not exists (
+    select 1
+    from pg_attribute
+    where attrelid = to_regclass('public.debt_items')
+      and attname = 'name'
+      and not attisdropped
+  ) then
+    raise exception
+      'Mavjud public.debt_items eski sxemada. Avval zaxira oling va mahsulot jadvalini alohida migratsiya qiling.';
+  end if;
+end;
+$$;
+
 create or replace function public.normalize_uz_phone(p_phone text)
 returns text
 language sql
@@ -125,6 +160,31 @@ begin
   return new;
 end;
 $$;
+
+create or replace function public.guard_customer_profile_update()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    if new.id is distinct from old.id
+      or new.role is distinct from old.role
+      or public.normalize_uz_phone(new.phone) is distinct from
+        public.normalize_uz_phone(old.phone) then
+      raise exception 'Mijoz rolini yoki tasdiqlangan telefonini o‘zgartira olmaydi'
+        using errcode = '42501';
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists profiles_guard_customer_update on public.profiles;
+create trigger profiles_guard_customer_update
+before update on public.profiles
+for each row execute function public.guard_customer_profile_update();
 
 create or replace function public.create_customer_profile_for_auth_user()
 returns trigger

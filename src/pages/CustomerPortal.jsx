@@ -14,13 +14,19 @@ import {
   TableRow,
   Alert,
   Stack,
-  Grid,
   LinearProgress,
   Divider,
+  BottomNavigation,
+  BottomNavigationAction,
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
 import CommentDialog from "../components/CommentDialog";
 import DueReminderBanner from "../components/DueReminderBanner";
+import ReceiptDialog from "../components/ReceiptDialog";
+import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
+import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
+import NotificationsOutlinedIcon from "@mui/icons-material/NotificationsOutlined";
+import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined";
 import {
   extractUzLocalDigits,
   formatUzPhoneInput,
@@ -42,6 +48,7 @@ export default function CustomerPortal({
   onSendMessage,
   onAcknowledgeDebt,
   onLogout,
+  shopName = "Qora Daftar",
 }) {
   const [activeTab, setActiveTab] = useState("debts"); // "debts" | "chat" | "profile"
   const [historyFilter, setHistoryFilter] = useState("all");
@@ -57,6 +64,7 @@ export default function CustomerPortal({
   // Mijoz chat matni
   const [chatInput, setChatInput] = useState("");
   const [commentDebt, setCommentDebt] = useState(null);
+  const [receiptTarget, setReceiptTarget] = useState(null);
 
   const userPhoneDigits = extractUzLocalDigits(authUser?.phone || "");
 
@@ -187,16 +195,31 @@ export default function CustomerPortal({
     });
   };
 
+  const openReceipt = (debt) => {
+    setReceiptTarget({
+      debt,
+      payments: debt.paymentHistory || [],
+      receiptNumber: `QD-${debt.id}`,
+      printedAt: new Date().toLocaleString("uz-UZ"),
+    });
+  };
+
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 960 }}>
+    <Box
+      sx={{
+        p: { xs: 1.5, md: 0 },
+        pb: { xs: "84px", md: 0 },
+        maxWidth: 1232,
+        mx: "auto",
+      }}
+    >
       <Paper
-        elevation={0}
         sx={{
-          p: 3,
-          mb: 3,
-          borderRadius: 4,
-          background: "linear-gradient(135deg, #173c2f, #2f7255)",
-          color: "white",
+          p: { xs: 2, md: 2.5 },
+          mb: 2,
+          bgcolor: "primary.main",
+          borderColor: "primary.main",
+          color: "primary.contrastText",
         }}
       >
         <Box
@@ -209,16 +232,12 @@ export default function CustomerPortal({
           }}
         >
           <Box>
-            <Chip
-              size="small"
-              label="MIJOZ SHAXSIY KABINETI"
-              sx={{
-                fontWeight: 800,
-                bgcolor: "rgba(255,255,255,0.18)",
-                color: "white",
-                mb: 1,
-              }}
-            />
+            <Stack direction="row" spacing={1} sx={{ mb: 1, alignItems: "center" }}>
+              <Typography variant="h5" sx={{ color: "inherit" }}>
+                {shopName || "Qora Daftar"}
+              </Typography>
+              <Chip size="small" color="warning" label="MIJOZ" />
+            </Stack>
             <Typography variant="h4" fontWeight={800}>
               {authUser?.name}
             </Typography>
@@ -232,15 +251,15 @@ export default function CustomerPortal({
           </Box>
 
           <Button
-            variant="contained"
+            variant="outlined"
             onClick={onLogout}
             sx={{
-              bgcolor: "white",
-              color: "#173c2f",
-              fontWeight: 800,
-              borderRadius: 3,
-              px: 2.5,
-              "&:hover": { bgcolor: "#e8f5e9" },
+              color: "inherit",
+              borderColor: "rgba(255,255,255,0.6)",
+              "&:hover": {
+                borderColor: "common.white",
+                bgcolor: "rgba(255,255,255,0.08)",
+              },
             }}
           >
             Akkauntdan chiqish
@@ -252,18 +271,11 @@ export default function CustomerPortal({
         direction="row"
         spacing={1.5}
         useFlexGap
-        sx={{ mb: 3, flexWrap: "wrap" }}
+        sx={{ mb: 2, flexWrap: "wrap", display: { xs: "none", md: "flex" } }}
       >
         <Button
           variant={activeTab === "debts" ? "contained" : "outlined"}
           onClick={() => setActiveTab("debts")}
-          sx={{
-            borderRadius: 3,
-            fontWeight: 700,
-            bgcolor: activeTab === "debts" ? "#173c2f" : "white",
-            borderColor: "#173c2f",
-            color: activeTab === "debts" ? "white" : "#173c2f",
-          }}
         >
           Qarzlarim va tarix
         </Button>
@@ -271,13 +283,6 @@ export default function CustomerPortal({
         <Button
           variant={activeTab === "chat" ? "contained" : "outlined"}
           onClick={() => setActiveTab("chat")}
-          sx={{
-            borderRadius: 3,
-            fontWeight: 700,
-            bgcolor: activeTab === "chat" ? "#173c2f" : "white",
-            borderColor: "#173c2f",
-            color: activeTab === "chat" ? "white" : "#173c2f",
-          }}
         >
           Admin bilan chat ({myMessages.length})
         </Button>
@@ -285,13 +290,6 @@ export default function CustomerPortal({
         <Button
           variant={activeTab === "profile" ? "contained" : "outlined"}
           onClick={() => setActiveTab("profile")}
-          sx={{
-            borderRadius: 3,
-            fontWeight: 700,
-            bgcolor: activeTab === "profile" ? "#173c2f" : "white",
-            borderColor: "#173c2f",
-            color: activeTab === "profile" ? "white" : "#173c2f",
-          }}
         >
           Shaxsiy profil va parol
         </Button>
@@ -302,68 +300,56 @@ export default function CustomerPortal({
           {matchedCustomer ? (
             <>
               <DueReminderBanner customers={[matchedCustomer]} />
-              <Grid container spacing={2} sx={{ mb: 3 }}>
-                <Grid item xs={12} md={4}>
-                  <Paper elevation={0} sx={{ p: 2.5, borderRadius: 4 }}>
-                    <Typography color="text.secondary" variant="body2">
-                      Qolgan joriy qarz
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gap: 1.5,
+                  mb: 2,
+                }}
+              >
+                  <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, minHeight: 112 }}>
+                    <Typography variant="overline" color="text.secondary">
+                      QOLGAN QARZ
                     </Typography>
                     <Typography
                       variant="h5"
                       fontWeight={800}
-                      color="#b45309"
-                      sx={{ mt: 0.5 }}
+                      color="warning.main"
+                      sx={{ mt: 0.5, overflowWrap: "anywhere" }}
                     >
                       {formatMoney(debtStats.remaining)}
                     </Typography>
                   </Paper>
-                </Grid>
 
-                <Grid item xs={12} md={4}>
-                  <Paper elevation={0} sx={{ p: 2.5, borderRadius: 4 }}>
-                    <Typography color="text.secondary" variant="body2">
-                      Jami to‘langan summa
+                  <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, minHeight: 112 }}>
+                    <Typography variant="overline" color="text.secondary">
+                      TO‘LANGAN
                     </Typography>
                     <Typography
                       variant="h5"
                       fontWeight={800}
-                      color="#1e5b3d"
-                      sx={{ mt: 0.5 }}
+                      color="secondary.main"
+                      sx={{ mt: 0.5, overflowWrap: "anywhere" }}
                     >
                       {formatMoney(debtStats.totalPaid)}
-                    </Typography>
-                  </Paper>
-                </Grid>
-
-                <Grid item xs={12} md={4}>
-                  <Paper elevation={0} sx={{ p: 2.5, borderRadius: 4 }}>
-                    <Typography color="text.secondary" variant="body2">
-                      Qarzni yopish ko‘rsatkichi
-                    </Typography>
-                    <Typography
-                      variant="h5"
-                      fontWeight={800}
-                      color="#173c2f"
-                      sx={{ mt: 0.5, mb: 1 }}
-                    >
-                      {debtStats.paidPercent}% to‘langan
                     </Typography>
                     <LinearProgress
                       variant="determinate"
                       value={debtStats.paidPercent}
                       sx={{
-                        height: 8,
+                        mt: 1,
+                        height: 6,
                         borderRadius: 4,
-                        bgcolor: "#e8f5e9",
-                        "& .MuiLinearProgress-bar": { bgcolor: "#1e5b3d" },
+                        bgcolor: "success.light",
+                        "& .MuiLinearProgress-bar": { bgcolor: "secondary.main" },
                       }}
                     />
                   </Paper>
-                </Grid>
-              </Grid>
+              </Box>
 
-              <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, mb: 3, borderRadius: 4 }}>
-                <Typography variant="h6" fontWeight={800} color="#173c2f">
+              <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, mb: 2 }}>
+                <Typography variant="h6" color="text.primary">
                   Har bir qarz tafsiloti
                 </Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
@@ -379,7 +365,7 @@ export default function CustomerPortal({
                       <Paper
                         key={debt.id}
                         variant="outlined"
-                        sx={{ p: { xs: 1.5, sm: 2 }, borderRadius: 3, borderColor: "#e1e9e4" }}
+                        sx={{ p: { xs: 1.5, sm: 2 }, borderColor: "divider" }}
                       >
                         <Stack
                           direction={{ xs: "column", sm: "row" }}
@@ -427,22 +413,25 @@ export default function CustomerPortal({
                         <Box
                           sx={{
                             display: "grid",
-                            gridTemplateColumns: { xs: "1fr", sm: "repeat(3, minmax(0, 1fr))" },
+                            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
                             gap: 1,
                             mt: 1.5,
                             p: 1.25,
                             borderRadius: 2,
-                            bgcolor: "#f5f8f6",
+                            bgcolor: "background.default",
                           }}
                         >
                           <Typography variant="body2">
-                            Boshlang‘ich: <strong>{formatMoney(debt.originalAmount)}</strong>
+                            Berilgan / muddat
+                            <br />
+                            <strong>
+                              {formatMoney(debt.originalAmount)} · {debt.dueDate || "—"}
+                            </strong>
                           </Typography>
                           <Typography variant="body2">
-                            To‘langan: <strong>{formatMoney(debt.paidAmount)}</strong>
-                          </Typography>
-                          <Typography variant="body2">
-                            Qoldiq: <strong>{formatMoney(debt.remainingAmount)}</strong>
+                            Qolgan
+                            <br />
+                            <strong>{formatMoney(debt.remainingAmount)}</strong>
                           </Typography>
                         </Box>
 
@@ -480,13 +469,40 @@ export default function CustomerPortal({
                             Bu eski yozuvlardan yig‘ilgan umumiy qoldiq.
                           </Typography>
                         ) : (
-                          <Button
-                            variant="outlined"
-                            onClick={() => setCommentDebt(debt)}
-                            sx={{ mt: 1.5, borderColor: "#1e5b3d", color: "#1e5b3d" }}
-                          >
-                            Izoh yoki tasdiq qoldirish
-                          </Button>
+                          <Stack direction="row" spacing={1} sx={{ mt: 1.5 }}>
+                            {acknowledgement?.confirmed ? (
+                              <>
+                                <Button
+                                  variant="outlined"
+                                  onClick={() =>
+                                    document
+                                      .getElementById("customer-history")
+                                      ?.scrollIntoView({ behavior: "smooth" })
+                                  }
+                                >
+                                  Tarix
+                                </Button>
+                                <Button variant="outlined" onClick={() => openReceipt(debt)}>
+                                  Chek
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="contained"
+                                  onClick={() => submitDebtAcknowledgement(debt, true, "")}
+                                >
+                                  Tasdiqlash
+                                </Button>
+                                <Button
+                                  variant="outlined"
+                                  onClick={() => setCommentDebt(debt)}
+                                >
+                                  Izoh
+                                </Button>
+                              </>
+                            )}
+                          </Stack>
                         )}
                       </Paper>
                     );
@@ -497,7 +513,7 @@ export default function CustomerPortal({
                 </Stack>
               </Paper>
 
-              <Paper elevation={0} sx={{ p: 3, borderRadius: 4 }}>
+              <Paper id="customer-history" sx={{ p: { xs: 1.5, md: 2.5 } }}>
                 <Box
                   sx={{
                     display: "flex",
@@ -508,7 +524,7 @@ export default function CustomerPortal({
                     mb: 2,
                   }}
                 >
-                  <Typography variant="h6" fontWeight={800} color="#173c2f">
+                  <Typography variant="h6" color="text.primary">
                     Barcha qarz va to‘lovlar tarixi
                   </Typography>
 
@@ -558,8 +574,8 @@ export default function CustomerPortal({
                                 label={isPayment ? "To‘lov" : "Qarz"}
                                 sx={{
                                   fontWeight: 700,
-                                  bgcolor: isPayment ? "#e8f5e9" : "#fff1e6",
-                                  color: isPayment ? "#1e5b3d" : "#b45309",
+                                  bgcolor: isPayment ? "success.light" : "warning.light",
+                                  color: isPayment ? "success.dark" : "warning.main",
                                 }}
                               />
                             </TableCell>
@@ -579,7 +595,7 @@ export default function CustomerPortal({
                             <TableCell align="right">
                               <Typography
                                 fontWeight={700}
-                                color={isPayment ? "#1e5b3d" : "#b45309"}
+                                color={isPayment ? "secondary.main" : "warning.main"}
                               >
                                 {isPayment ? "-" : "+"}
                                 {formatMoney(item.amount)}
@@ -614,7 +630,7 @@ export default function CustomerPortal({
 
       {activeTab === "chat" && (
         <Paper elevation={0} sx={{ p: 3, borderRadius: 4, maxWidth: 740 }}>
-          <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 0.5 }}>
+          <Typography variant="h6" color="text.primary" sx={{ mb: 0.5 }}>
             Do‘kon admini bilan chat
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
@@ -631,8 +647,9 @@ export default function CustomerPortal({
               p: 2,
               mb: 2,
               borderRadius: 3,
-              bgcolor: "#fafcfb",
-              border: "1px solid #e2eae6",
+              bgcolor: "background.default",
+              border: 1,
+              borderColor: "divider",
               display: "flex",
               flexDirection: "column",
               gap: 1.2,
@@ -649,9 +666,10 @@ export default function CustomerPortal({
                     px: 2,
                     py: 1.2,
                     borderRadius: 3,
-                    bgcolor: isCustomer ? "#b45309" : "white",
-                    color: isCustomer ? "white" : "#173c2f",
-                    border: isCustomer ? "none" : "1px solid #d9e4de",
+                    bgcolor: isCustomer ? "warning.main" : "background.paper",
+                    color: isCustomer ? "common.white" : "text.primary",
+                    border: 1,
+                    borderColor: isCustomer ? "warning.main" : "divider",
                   }}
                 >
                   <Typography variant="caption" sx={{ opacity: 0.78, fontWeight: 700 }}>
@@ -697,13 +715,7 @@ export default function CustomerPortal({
             <Button
               variant="contained"
               onClick={handleSendChat}
-              sx={{
-                bgcolor: "#1e5b3d",
-                px: 3,
-                borderRadius: 2.5,
-                fontWeight: 700,
-                "&:hover": { bgcolor: "#17462f" },
-              }}
+              color="secondary"
             >
               Yuborish
             </Button>
@@ -713,7 +725,7 @@ export default function CustomerPortal({
 
       {activeTab === "profile" && (
         <Paper elevation={0} sx={{ p: 3, borderRadius: 4, maxWidth: 600 }}>
-          <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 0.5 }}>
+          <Typography variant="h6" color="text.primary" sx={{ mb: 0.5 }}>
             Profil ma’lumotlarini tahrirlash
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
@@ -768,14 +780,7 @@ export default function CustomerPortal({
           <Button
             variant="contained"
             onClick={handleSaveProfile}
-            sx={{
-              bgcolor: "#1e5b3d",
-              borderRadius: 2.5,
-              fontWeight: 700,
-              px: 3,
-              py: 1.2,
-              "&:hover": { bgcolor: "#17462f" },
-            }}
+            color="secondary"
           >
             O‘zgarishlarni saqlash
           </Button>
@@ -790,6 +795,66 @@ export default function CustomerPortal({
           submitDebtAcknowledgement(commentDebt, confirmed, note)
         }
       />
+      <ReceiptDialog
+        open={Boolean(receiptTarget && matchedCustomer)}
+        target={receiptTarget}
+        customer={matchedCustomer || { name: "", phone: "", debt: 0 }}
+        shopName={shopName}
+        debtSummaries={debtSummaries}
+        totalPaid={debtStats.totalPaid}
+        onClose={() => setReceiptTarget(null)}
+      />
+      <BottomNavigation
+        showLabels
+        value={
+          activeTab === "debts" && historyFilter === "payment"
+            ? "payments"
+            : activeTab === "chat"
+              ? "reminders"
+              : activeTab
+        }
+        onChange={(_event, value) => {
+          if (value === "payments") {
+            setActiveTab("debts");
+            setHistoryFilter("payment");
+          } else if (value === "reminders") {
+            setActiveTab("chat");
+          } else {
+            setActiveTab(value);
+            if (value === "debts") setHistoryFilter("all");
+          }
+        }}
+        sx={{
+          display: { xs: "flex", md: "none" },
+          position: "fixed",
+          insetInline: 0,
+          bottom: 0,
+          zIndex: (theme) => theme.zIndex.appBar,
+          height: 64,
+          pb: "env(safe-area-inset-bottom)",
+        }}
+      >
+        <BottomNavigationAction
+          value="debts"
+          label="Qarzlarim"
+          icon={<ReceiptLongOutlinedIcon />}
+        />
+        <BottomNavigationAction
+          value="payments"
+          label="To‘lovlar"
+          icon={<PaymentsOutlinedIcon />}
+        />
+        <BottomNavigationAction
+          value="reminders"
+          label="Eslatmalar"
+          icon={<NotificationsOutlinedIcon />}
+        />
+        <BottomNavigationAction
+          value="profile"
+          label="Profil"
+          icon={<PersonOutlineOutlinedIcon />}
+        />
+      </BottomNavigation>
     </Box>
   );
 }

@@ -11,8 +11,7 @@ body,
 }
 
 body {
-  background: #f5f8f6;
-  color: #172b23;
+  min-width: 320px;
 }
 
 button,

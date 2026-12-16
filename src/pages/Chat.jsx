@@ -244,6 +244,9 @@ export default function Chat({
       if (!target) {
         return `«${customerName}» ismli mijoz topilmadi.`;
       }
+      if (!window.confirm(`«${target.name}» va uning barcha tarixini o‘chirasizmi?`)) {
+        return "Mijozni o‘chirish bekor qilindi.";
+      }
       deleteCustomer(target.id);
       return `«${target.name}» va uning barcha tarixi ro‘yxatdan o‘chirildi.`;
     }

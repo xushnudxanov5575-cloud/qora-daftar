@@ -4,7 +4,6 @@ import {
   Box,
   Typography,
   Paper,
-  Grid,
   Table,
   TableBody,
   TableCell,
@@ -57,8 +56,8 @@ export default function Analytics({ customers }) {
     const recentTransactions = allTransactions
       .sort((a, b) => Number(b.id || 0) - Number(a.id || 0))
       .slice(0, 10);
-    const monthly = Array.from({ length: 12 }, (_unused, index) => {
-      const month = new Date(now.getFullYear(), now.getMonth() - 11 + index, 1);
+    const monthly = Array.from({ length: 3 }, (_unused, index) => {
+      const month = new Date(now.getFullYear(), now.getMonth() - 2 + index, 1);
       const key = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, "0")}`;
       const transactions = allTransactions.filter((item) =>
         String(item.date || "").startsWith(key)
@@ -92,8 +91,8 @@ export default function Analytics({ customers }) {
   }, [customers, now]);
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }}>
-      <Typography variant="h4" fontWeight={800} color="#173c2f" sx={{ mb: 0.5 }}>
+    <Box sx={{ p: 0 }}>
+      <Typography variant="h4" color="text.primary" sx={{ mb: 0.5 }}>
         Statistika va hisobotlar
       </Typography>
       <Typography color="text.secondary" sx={{ mb: 3 }}>
@@ -101,15 +100,20 @@ export default function Analytics({ customers }) {
       </Typography>
 
       {/* 3 ta asosiy karta */}
-      <Grid container spacing={2.5} sx={{ mb: 3 }}>
-        <Grid item xs={12} md={4}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(3, minmax(0, 1fr))" },
+          gap: 2,
+          mb: 2,
+        }}
+      >
           <Paper
-            elevation={0}
             sx={{
-              p: 3,
-              borderRadius: 4,
-              background: "linear-gradient(135deg, #173c2f, #2f7255)",
-              color: "white",
+              p: 2.5,
+              bgcolor: "primary.main",
+              borderColor: "primary.main",
+              color: "primary.contrastText",
             }}
           >
             <Typography sx={{ color: "rgba(255,255,255,0.75)" }}>
@@ -119,9 +123,7 @@ export default function Analytics({ customers }) {
               {formatMoney(stats.currentTotalDebt)}
             </Typography>
           </Paper>
-        </Grid>
 
-        <Grid item xs={12} md={4}>
           <Paper elevation={0} sx={{ p: 3, borderRadius: 4 }}>
             <Typography color="text.secondary">
               Jami berilgan qarzlar
@@ -129,15 +131,13 @@ export default function Analytics({ customers }) {
             <Typography
               variant="h4"
               fontWeight={800}
-              color="#b45309"
+              color="warning.main"
               sx={{ mt: 1 }}
             >
               {formatMoney(stats.totalGivenDebt)}
             </Typography>
           </Paper>
-        </Grid>
 
-        <Grid item xs={12} md={4}>
           <Paper elevation={0} sx={{ p: 3, borderRadius: 4 }}>
             <Typography color="text.secondary">
               Jami undirilgan to‘lovlar
@@ -145,23 +145,27 @@ export default function Analytics({ customers }) {
             <Typography
               variant="h4"
               fontWeight={800}
-              color="#1e5b3d"
+              color="secondary.main"
               sx={{ mt: 1 }}
             >
               {formatMoney(stats.totalPaid)}
             </Typography>
           </Paper>
-        </Grid>
-      </Grid>
+      </Box>
 
-      <Grid container spacing={3}>
-        <Grid item xs={12}>
-          <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4 }}>
-            <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 0.5 }}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "repeat(12, minmax(0, 1fr))" },
+          gap: 2,
+        }}
+      >
+          <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, gridColumn: "1 / -1" }}>
+            <Typography variant="h6" color="text.primary" sx={{ mb: 0.5 }}>
               Oylik qarz va to‘lovlar
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Oxirgi 12 oy bo‘yicha summa (so‘m)
+              Oxirgi 3 oy bo‘yicha summa (so‘m)
             </Typography>
             {(() => {
               const maxValue = Math.max(
@@ -169,45 +173,75 @@ export default function Analytics({ customers }) {
                 ...stats.monthly.flatMap((month) => [month.given, month.paid])
               );
               return (
-                <Box sx={{ width: "100%", overflowX: "auto", mt: 2 }}>
-                  <svg
-                    viewBox="0 0 720 210"
-                    role="img"
-                    aria-label="Oxirgi 12 oylik berilgan qarz va to‘lovlar diagrammasi"
-                    style={{ width: "100%", minWidth: 560, height: "auto" }}
-                  >
-                    {stats.monthly.map((month, index) => {
-                      const x = 14 + index * 58;
-                      const givenHeight = Math.max(2, (month.given / maxValue) * 145);
-                      const paidHeight = Math.max(2, (month.paid / maxValue) * 145);
-                      return (
-                        <g key={month.key}>
-                          <rect x={x} y={165 - givenHeight} width="19" height={givenHeight} rx="4" fill="#b45309">
-                            <title>{month.label}: berilgan {formatMoney(month.given)}</title>
-                          </rect>
-                          <rect x={x + 23} y={165 - paidHeight} width="19" height={paidHeight} rx="4" fill="#1e5b3d">
-                            <title>{month.label}: qaytgan {formatMoney(month.paid)}</title>
-                          </rect>
-                          <text x={x + 21} y="190" textAnchor="middle" fontSize="11" fill="currentColor">
-                            {month.label}
-                          </text>
-                        </g>
-                      );
-                    })}
-                    <line x1="8" y1="166" x2="712" y2="166" stroke="#9eaaa3" strokeWidth="1" />
-                  </svg>
+                <Box
+                  role="img"
+                  aria-label="Oxirgi 3 oylik berilgan qarz va to‘lovlar diagrammasi"
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+                    gap: 1.5,
+                    mt: 2,
+                    px: { xs: 0, sm: 2 },
+                  }}
+                >
+                  {stats.monthly.map((month) => (
+                    <Box
+                      key={month.key}
+                      sx={{
+                        minWidth: 0,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                      }}
+                    >
+                      <Stack
+                        direction="row"
+                        spacing={1}
+                        sx={{
+                          width: "100%",
+                          height: 120,
+                          borderBottom: 1,
+                          borderColor: "divider",
+                          alignItems: "flex-end",
+                          justifyContent: "center",
+                        }}
+                      >
+                        <Box
+                          title={`${month.label}: berilgan ${formatMoney(month.given)}`}
+                          sx={{
+                            width: { xs: 20, sm: 34 },
+                            height: `${Math.max(3, (month.given / maxValue) * 100)}%`,
+                            minHeight: 3,
+                            bgcolor: "warning.main",
+                            borderRadius: "4px 4px 0 0",
+                          }}
+                        />
+                        <Box
+                          title={`${month.label}: qaytgan ${formatMoney(month.paid)}`}
+                          sx={{
+                            width: { xs: 20, sm: 34 },
+                            height: `${Math.max(3, (month.paid / maxValue) * 100)}%`,
+                            minHeight: 3,
+                            bgcolor: "secondary.main",
+                            borderRadius: "4px 4px 0 0",
+                          }}
+                        />
+                      </Stack>
+                      <Typography variant="caption" sx={{ mt: 0.75 }}>
+                        {month.label}
+                      </Typography>
+                    </Box>
+                  ))}
                 </Box>
               );
             })()}
-            <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
-              <Chip size="small" label="Berilgan qarz" sx={{ bgcolor: "#fff1e6", color: "#b45309" }} />
-              <Chip size="small" label="Qaytgan to‘lov" sx={{ bgcolor: "#e8f5e9", color: "#1e5b3d" }} />
+            <Stack direction="row" spacing={2} sx={{ mt: 1.5 }}>
+              <Chip size="small" color="warning" label="Berilgan qarz" />
+              <Chip size="small" color="success" label="Qaytgan to‘lov" />
             </Stack>
           </Paper>
-        </Grid>
-        <Grid item xs={12}>
-          <Paper elevation={0} sx={{ p: { xs: 2, sm: 3 }, borderRadius: 4 }}>
-            <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+          <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, gridColumn: "1 / -1" }}>
+            <Typography variant="h6" color="text.primary" sx={{ mb: 2 }}>
               Muddati o‘tgan qarzlar ({stats.overdueDebts.length})
             </Typography>
             {stats.overdueDebts.length === 0 ? (
@@ -225,7 +259,7 @@ export default function Analytics({ customers }) {
                       alignItems: "center",
                       p: 1.5,
                       borderRadius: 2,
-                      bgcolor: "#fff5f5",
+                      bgcolor: "error.light",
                       cursor: "pointer",
                     }}
                   >
@@ -241,47 +275,27 @@ export default function Analytics({ customers }) {
               </Stack>
             )}
           </Paper>
-        </Grid>
-        {/* Eng katta qarzdorlar */}
-        <Grid item xs={12} md={5}>
-          <Paper elevation={0} sx={{ p: 3, borderRadius: 4, height: "100%" }}>
-            <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+          <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, height: "100%", gridColumn: { xs: "1 / -1", md: "span 5" } }}>
+            <Typography variant="h6" color="text.primary" sx={{ mb: 2 }}>
               Eng katta qarzdorlar (Top 5)
             </Typography>
-
             {stats.topDebtors.length === 0 && (
-              <Typography color="text.secondary">
-                Hozircha qarzdorlar yo‘q
-              </Typography>
+              <Typography color="text.secondary">Hozircha qarzdorlar yo‘q</Typography>
             )}
-
             {stats.topDebtors.map((customer) => {
               const percent =
                 stats.currentTotalDebt > 0
-                  ? Math.round(
-                      (Number(customer.debt || 0) / stats.currentTotalDebt) * 100
-                    )
+                  ? Math.round((Number(customer.debt || 0) / stats.currentTotalDebt) * 100)
                   : 0;
-
               return (
                 <Box
                   key={customer.id}
                   onClick={() => navigate(`/customers/${customer.id}`)}
-                  sx={{
-                    mb: 2.5,
-                    cursor: "pointer",
-                    "&:hover": { opacity: 0.85 },
-                  }}
+                  sx={{ mb: 2, cursor: "pointer", "&:hover": { opacity: 0.85 } }}
                 >
-                  <Box
-                    sx={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      mb: 0.5,
-                    }}
-                  >
+                  <Box sx={{ display: "flex", justifyContent: "space-between", gap: 1, mb: 0.5 }}>
                     <Typography fontWeight={700}>{customer.name}</Typography>
-                    <Typography fontWeight={700} color="#b45309">
+                    <Typography fontWeight={700} color="warning.main">
                       {formatMoney(customer.debt)} ({percent}%)
                     </Typography>
                   </Box>
@@ -291,23 +305,18 @@ export default function Analytics({ customers }) {
                     sx={{
                       height: 8,
                       borderRadius: 4,
-                      bgcolor: "#f0f2f1",
-                      "& .MuiLinearProgress-bar": { bgcolor: "#b45309" },
+                      bgcolor: "action.hover",
+                      "& .MuiLinearProgress-bar": { bgcolor: "warning.main" },
                     }}
                   />
                 </Box>
               );
             })}
           </Paper>
-        </Grid>
-
-        {/* Oxirgi amallar */}
-        <Grid item xs={12} md={7}>
-          <Paper elevation={0} sx={{ p: 3, borderRadius: 4 }}>
-            <Typography variant="h6" fontWeight={800} color="#173c2f" sx={{ mb: 2 }}>
+          <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, gridColumn: { xs: "1 / -1", md: "span 7" } }}>
+            <Typography variant="h6" color="text.primary" sx={{ mb: 2 }}>
               Oxirgi qarz va to‘lovlar
             </Typography>
-
             <TableContainer>
               <Table size="small">
                 <TableHead>
@@ -330,47 +339,33 @@ export default function Analytics({ customers }) {
                       >
                         <TableCell>{tx.date}</TableCell>
                         <TableCell>
-                          <Typography fontWeight={600}>
-                            {tx.customerName}
-                          </Typography>
+                          <Typography fontWeight={600}>{tx.customerName}</Typography>
                         </TableCell>
                         <TableCell>
                           <Chip
                             size="small"
                             label={isPayment ? "To‘lov" : "Qarz"}
-                            sx={{
-                              fontWeight: 700,
-                              bgcolor: isPayment ? "#e8f5e9" : "#fff1e6",
-                              color: isPayment ? "#1e5b3d" : "#b45309",
-                            }}
+                            color={isPayment ? "success" : "warning"}
                           />
                         </TableCell>
                         <TableCell align="right">
-                          <Typography
-                            fontWeight={700}
-                            color={isPayment ? "#1e5b3d" : "#b45309"}
-                          >
-                            {isPayment ? "-" : "+"}
-                            {formatMoney(tx.amount)}
+                          <Typography fontWeight={700} color={isPayment ? "secondary.main" : "warning.main"}>
+                            {isPayment ? "-" : "+"}{formatMoney(tx.amount)}
                           </Typography>
                         </TableCell>
                       </TableRow>
                     );
                   })}
-
                   {stats.recentTransactions.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={4} align="center">
-                        Hozircha amallar yo‘q
-                      </TableCell>
+                      <TableCell colSpan={4} align="center">Hozircha amallar yo‘q</TableCell>
                     </TableRow>
                   )}
                 </TableBody>
               </Table>
             </TableContainer>
           </Paper>
-        </Grid>
-      </Grid>
+      </Box>
     </Box>
   );
 }

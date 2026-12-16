@@ -32,7 +32,7 @@ export default function ReceiptDialog({
           variant="outlined"
           sx={{ p: { xs: 2, sm: 3 }, borderRadius: 2 }}
         >
-          <Typography variant="h5" fontWeight={800} color="#173c2f">
+          <Typography variant="h5" fontWeight={800} color="text.primary">
             {shopName}
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
@@ -116,7 +116,7 @@ export default function ReceiptDialog({
           variant="contained"
           startIcon={<PrintIcon />}
           onClick={() => window.print()}
-          sx={{ bgcolor: "#1e5b3d" }}
+          color="secondary"
         >
           Chop etish
         </Button>

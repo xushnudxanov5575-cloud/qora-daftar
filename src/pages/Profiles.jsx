@@ -6,7 +6,6 @@ import {
   Paper,
   TextField,
   InputAdornment,
-  Grid,
   Chip,
   Button,
   Stack,
@@ -48,7 +47,7 @@ export default function Profiles({ customers = [], messages = [] }) {
   };
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 }, maxWidth: 1080 }}>
+    <Box sx={{ p: 0, maxWidth: 1080 }}>
       <Box
         sx={{
           display: "flex",
@@ -60,7 +59,7 @@ export default function Profiles({ customers = [], messages = [] }) {
         }}
       >
         <Box>
-          <Typography variant="h4" fontWeight={800} color="#173c2f">
+          <Typography variant="h4" color="text.primary">
             Mijoz profillari
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
@@ -73,8 +72,8 @@ export default function Profiles({ customers = [], messages = [] }) {
           label={`${customers.length} ta profil`}
           sx={{
             fontWeight: 800,
-            bgcolor: "#e8f5e9",
-            color: "#173c2f",
+            bgcolor: "success.light",
+            color: "success.dark",
             px: 1,
           }}
         />
@@ -96,25 +95,36 @@ export default function Profiles({ customers = [], messages = [] }) {
         />
       </Paper>
 
-      <Grid container spacing={2.5}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: {
+            xs: "minmax(0, 1fr)",
+            sm: "repeat(2, minmax(0, 1fr))",
+            md: "repeat(3, minmax(0, 1fr))",
+          },
+          gap: 2.5,
+        }}
+      >
         {filteredCustomers.map((customer) => {
           const msgCount = getCustomerMessagesCount(customer);
           const hasDebt = Number(customer.debt || 0) > 0;
 
           return (
-            <Grid item xs={12} sm={6} md={4} key={customer.id}>
-              <Paper
+            <Paper
+                key={customer.id}
                 elevation={0}
                 onClick={() => navigate(`/customers/${customer.id}`)}
                 sx={{
                   p: 2.5,
                   borderRadius: 4,
                   cursor: "pointer",
-                  border: "1px solid #e2eae6",
+                  border: 1,
+                  borderColor: "divider",
                   transition: "all 0.15s ease",
                   "&:hover": {
-                    borderColor: "#1e5b3d",
-                    bgcolor: "#f7fbf9",
+                    borderColor: "secondary.main",
+                    bgcolor: "action.hover",
                   },
                 }}
               >
@@ -127,7 +137,7 @@ export default function Profiles({ customers = [], messages = [] }) {
                     mb: 1,
                   }}
                 >
-                  <Typography variant="h6" fontWeight={800} color="#173c2f">
+                  <Typography variant="h6" color="text.primary">
                     {customer.name}
                   </Typography>
                   <Chip
@@ -135,8 +145,8 @@ export default function Profiles({ customers = [], messages = [] }) {
                     label={msgCount > 0 ? `${msgCount} xabar` : "Chat"}
                     sx={{
                       fontWeight: 700,
-                      bgcolor: msgCount > 0 ? "#e8f5e9" : "#f0f2f1",
-                      color: msgCount > 0 ? "#1e5b3d" : "#546e63",
+                      bgcolor: msgCount > 0 ? "success.light" : "custom.neutral",
+                      color: msgCount > 0 ? "success.dark" : "text.secondary",
                     }}
                   />
                 </Box>
@@ -151,16 +161,15 @@ export default function Profiles({ customers = [], messages = [] }) {
 
                 <Stack
                   direction="row"
-                  justifyContent="space-between"
-                  alignItems="center"
+                  sx={{ justifyContent: "space-between", alignItems: "center" }}
                 >
                   <Chip
                     size="small"
                     label={formatMoney(customer.debt || 0)}
                     sx={{
                       fontWeight: 700,
-                      bgcolor: hasDebt ? "#fff1e6" : "#e8f5e9",
-                      color: hasDebt ? "#b45309" : "#1e5b3d",
+                      bgcolor: hasDebt ? "warning.light" : "success.light",
+                      color: hasDebt ? "warning.main" : "success.dark",
                     }}
                   />
 
@@ -172,31 +181,24 @@ export default function Profiles({ customers = [], messages = [] }) {
                       navigate(`/customers/${customer.id}`);
                     }}
                     sx={{
-                      bgcolor: "#1e5b3d",
-                      borderRadius: 2,
-                      textTransform: "none",
-                      fontWeight: 700,
-                      "&:hover": { bgcolor: "#17462f" },
+                      color: "secondary",
                     }}
                   >
                     Profil va Chat
                   </Button>
                 </Stack>
-              </Paper>
-            </Grid>
+            </Paper>
           );
         })}
 
         {filteredCustomers.length === 0 && (
-          <Grid item xs={12}>
-            <Paper elevation={0} sx={{ p: 4, borderRadius: 4, textAlign: "center" }}>
+            <Paper elevation={0} sx={{ p: 4, borderRadius: 4, textAlign: "center", gridColumn: "1 / -1" }}>
               <Typography color="text.secondary">
                 Qidiruv bo‘yicha profil topilmadi
               </Typography>
             </Paper>
-          </Grid>
         )}
-      </Grid>
+      </Box>
     </Box>
   );
   }

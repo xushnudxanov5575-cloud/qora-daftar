@@ -260,8 +260,7 @@ export default function EntryGate({
     <Box
       sx={{
         minHeight: "100vh",
-        background:
-          "linear-gradient(135deg, #0f2920 0%, #173c2f 55%, #2f7255 100%)",
+        bgcolor: "primary.main",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -283,12 +282,12 @@ export default function EntryGate({
             label="XAVFSIZ KIRISH TIZIMI"
             sx={{
               fontWeight: 800,
-              bgcolor: "#e8f5e9",
-              color: "#173c2f",
+              bgcolor: "success.light",
+              color: "success.dark",
               mb: 1.5,
             }}
           />
-          <Typography variant="h4" fontWeight={800} color="#173c2f">
+          <Typography variant="h4" color="text.primary">
             {shopName}
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
@@ -305,11 +304,11 @@ export default function EntryGate({
               py: 1.3,
               borderRadius: 3,
               fontWeight: 800,
-              bgcolor: roleTab === "customer" ? "#b45309" : "transparent",
-              borderColor: "#b45309",
-              color: roleTab === "customer" ? "white" : "#b45309",
+              bgcolor: roleTab === "customer" ? "warning.main" : "transparent",
+              borderColor: "warning.main",
+              color: roleTab === "customer" ? "warning.contrastText" : "warning.main",
               "&:hover": {
-                bgcolor: roleTab === "customer" ? "#92400e" : "#fff8f1",
+                bgcolor: roleTab === "customer" ? "warning.dark" : "warning.light",
               },
             }}
           >
@@ -324,11 +323,11 @@ export default function EntryGate({
               py: 1.3,
               borderRadius: 3,
               fontWeight: 800,
-              bgcolor: roleTab === "admin" ? "#173c2f" : "transparent",
-              borderColor: "#173c2f",
-              color: roleTab === "admin" ? "white" : "#173c2f",
+              bgcolor: roleTab === "admin" ? "primary.main" : "transparent",
+              borderColor: "primary.main",
+              color: roleTab === "admin" ? "primary.contrastText" : "primary.main",
               "&:hover": {
-                bgcolor: roleTab === "admin" ? "#0f2920" : "#f0f7f3",
+                bgcolor: roleTab === "admin" ? "primary.dark" : "action.hover",
               },
             }}
           >
@@ -349,9 +348,9 @@ export default function EntryGate({
                 sx={{
                   borderRadius: 2.5,
                   bgcolor:
-                    customerMode === "login" ? "#1e5b3d" : "transparent",
-                  borderColor: "#1e5b3d",
-                  color: customerMode === "login" ? "white" : "#1e5b3d",
+                    customerMode === "login" ? "secondary.main" : "transparent",
+                  borderColor: "secondary.main",
+                  color: customerMode === "login" ? "secondary.contrastText" : "secondary.main",
                 }}
               >
                 Akkauntga kirish
@@ -365,9 +364,9 @@ export default function EntryGate({
                 sx={{
                   borderRadius: 2.5,
                   bgcolor:
-                    customerMode === "register" ? "#1e5b3d" : "transparent",
-                  borderColor: "#1e5b3d",
-                  color: customerMode === "register" ? "white" : "#1e5b3d",
+                    customerMode === "register" ? "secondary.main" : "transparent",
+                  borderColor: "secondary.main",
+                  color: customerMode === "register" ? "secondary.contrastText" : "secondary.main",
                 }}
               >
                 Yangi akkaunt ochish
@@ -417,8 +416,7 @@ export default function EntryGate({
                     py: 1.4,
                     borderRadius: 3,
                     fontWeight: 800,
-                    bgcolor: "#b45309",
-                    "&:hover": { bgcolor: "#92400e" },
+                    bgcolor: "warning.main",
                   }}
                 >
                   Mijoz kabinetiga kirish
@@ -485,8 +483,7 @@ export default function EntryGate({
                     py: 1.4,
                     borderRadius: 3,
                     fontWeight: 800,
-                    bgcolor: "#1e5b3d",
-                    "&:hover": { bgcolor: "#17462f" },
+                    bgcolor: "secondary.main",
                   }}
                 >
                   Akkaunt yaratish va kirish
@@ -539,8 +536,7 @@ export default function EntryGate({
                 py: 1.4,
                 borderRadius: 3,
                 fontWeight: 800,
-                bgcolor: "#173c2f",
-                "&:hover": { bgcolor: "#0f2920" },
+                bgcolor: "primary.main",
               }}
             >
               Admin paneliga kirish
@@ -593,7 +589,7 @@ export default function EntryGate({
             variant="contained"
             onClick={handleChangeDefaultPassword}
             disabled={passwordChangeLoading}
-            sx={{ bgcolor: "#173c2f" }}
+            sx={{ bgcolor: "primary.main" }}
           >
             {passwordChangeLoading ? "Saqlanmoqda..." : "Parolni saqlash"}
           </Button>

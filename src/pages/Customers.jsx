@@ -194,7 +194,7 @@ export default function Customers({
   };
 
   return (
-    <Box sx={{ p: { xs: 2, md: 4 } }}>
+    <Box sx={{ p: 0 }}>
       <Box
         sx={{
           display: "flex",
@@ -206,7 +206,7 @@ export default function Customers({
         }}
       >
         <Box>
-          <Typography variant="h4" fontWeight={800} color="#173c2f">
+          <Typography variant="h4" color="text.primary">
             Qarzdorlar ro‘yxati
           </Typography>
           <Typography color="text.secondary" sx={{ mt: 0.5 }}>
@@ -219,12 +219,11 @@ export default function Customers({
           startIcon={<PersonAddIcon />}
           onClick={() => setOpen(true)}
           sx={{
-            bgcolor: "#1e5b3d",
+            bgcolor: "secondary.main",
             borderRadius: 3,
             fontWeight: 700,
             px: 2.5,
             py: 1.3,
-            "&:hover": { bgcolor: "#17462f" },
           }}
         >
           Yangi qarzdor
@@ -243,9 +242,9 @@ export default function Customers({
           onClick={() => setFilterStatus("all")}
           sx={{
             borderRadius: 3,
-            bgcolor: filterStatus === "all" ? "#173c2f" : "transparent",
-            borderColor: "#173c2f",
-            color: filterStatus === "all" ? "white" : "#173c2f",
+            bgcolor: filterStatus === "all" ? "primary.main" : "transparent",
+            borderColor: "primary.main",
+            color: filterStatus === "all" ? "primary.contrastText" : "primary.main",
           }}
         >
           Barchasi ({customers.length})
@@ -256,9 +255,9 @@ export default function Customers({
           onClick={() => setFilterStatus("active")}
           sx={{
             borderRadius: 3,
-            bgcolor: filterStatus === "active" ? "#b45309" : "transparent",
-            borderColor: "#b45309",
-            color: filterStatus === "active" ? "white" : "#b45309",
+            bgcolor: filterStatus === "active" ? "warning.main" : "transparent",
+            borderColor: "warning.main",
+            color: filterStatus === "active" ? "warning.contrastText" : "warning.main",
           }}
         >
           Qarzi borlar (
@@ -270,9 +269,9 @@ export default function Customers({
           onClick={() => setFilterStatus("overdue")}
           sx={{
             borderRadius: 3,
-            bgcolor: filterStatus === "overdue" ? "#c62828" : "transparent",
-            borderColor: "#c62828",
-            color: filterStatus === "overdue" ? "white" : "#c62828",
+            bgcolor: filterStatus === "overdue" ? "error.main" : "transparent",
+            borderColor: "error.main",
+            color: filterStatus === "overdue" ? "error.contrastText" : "error.main",
           }}
         >
           Muddati o‘tganlar (
@@ -289,9 +288,9 @@ export default function Customers({
           onClick={() => setFilterStatus("paid")}
           sx={{
             borderRadius: 3,
-            bgcolor: filterStatus === "paid" ? "#1e5b3d" : "transparent",
-            borderColor: "#1e5b3d",
-            color: filterStatus === "paid" ? "white" : "#1e5b3d",
+            bgcolor: filterStatus === "paid" ? "secondary.main" : "transparent",
+            borderColor: "secondary.main",
+            color: filterStatus === "paid" ? "secondary.contrastText" : "secondary.main",
           }}
         >
           Qarzini yopganlar (
@@ -324,7 +323,7 @@ export default function Customers({
               <Paper
                 key={customer.id}
                 variant="outlined"
-                sx={{ p: 1.5, borderRadius: 3, borderColor: "#e1e9e4" }}
+                sx={{ p: 1.5, borderColor: "divider" }}
               >
                 {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
                   <Chip
@@ -360,8 +359,8 @@ export default function Customers({
                       flexShrink: 0,
                       maxWidth: "48%",
                       fontWeight: 700,
-                      bgcolor: totals.remaining > 0 ? "#fff1e6" : "#e8f5e9",
-                      color: totals.remaining > 0 ? "#b45309" : "#1e5b3d",
+                      bgcolor: totals.remaining > 0 ? "warning.light" : "success.light",
+                      color: totals.remaining > 0 ? "warning.main" : "success.dark",
                     }}
                   />
                 </Stack>
@@ -387,7 +386,8 @@ export default function Customers({
                     alignItems: "center",
                     mt: 1,
                     pt: 1,
-                    borderTop: "1px solid #edf1ee",
+                    borderTop: 1,
+                    borderColor: "custom.subtleDivider",
                   }}
                 >
                   <Button
@@ -402,7 +402,7 @@ export default function Customers({
                     }}
                     sx={{
                       flexGrow: 1,
-                      bgcolor: "#b45309",
+                      bgcolor: "warning.main",
                       borderRadius: 2,
                       fontWeight: 700,
                       textTransform: "none",
@@ -419,7 +419,7 @@ export default function Customers({
                         setEditPhone(customer.phone);
                         setEditError("");
                       }}
-                      sx={{ color: "#1e5b3d" }}
+                      color="secondary"
                     >
                       <EditIcon fontSize="small" />
                     </IconButton>
@@ -428,7 +428,7 @@ export default function Customers({
                     <IconButton
                       aria-label={`${customer.name}ni o‘chirish`}
                       onClick={() => setDeletingCustomer(customer)}
-                      sx={{ color: "#c62828" }}
+                      color="error"
                     >
                       <DeleteIcon fontSize="small" />
                     </IconButton>
@@ -472,7 +472,7 @@ export default function Customers({
                     key={customer.id}
                     hover
                     onClick={() => navigate(`/customers/${customer.id}`)}
-                    sx={{ cursor: "pointer", "&:hover": { bgcolor: "#f0f7f3" } }}
+                    sx={{ cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}
                   >
                     <TableCell>
                       <Typography fontWeight={700}>{customer.name}</Typography>
@@ -495,9 +495,9 @@ export default function Customers({
                           sx={{
                             fontWeight: 700,
                             bgcolor:
-                              totals.remaining > 0 ? "#fff1e6" : "#e8f5e9",
+                              totals.remaining > 0 ? "warning.light" : "success.light",
                             color:
-                              totals.remaining > 0 ? "#b45309" : "#1e5b3d",
+                              totals.remaining > 0 ? "warning.main" : "success.dark",
                           }}
                         />
                         {getCustomerDebtSummaries(customer).some(isDebtOverdue) && (
@@ -525,11 +525,10 @@ export default function Customers({
                             setDebtError("");
                           }}
                           sx={{
-                            bgcolor: "#b45309",
+                            bgcolor: "warning.main",
                             borderRadius: 2,
                             fontWeight: 700,
                             textTransform: "none",
-                            "&:hover": { bgcolor: "#92400e" },
                           }}
                         >
                           + Qarz
@@ -544,7 +543,7 @@ export default function Customers({
                               setEditPhone(customer.phone);
                               setEditError("");
                             }}
-                            sx={{ color: "#1e5b3d" }}
+                            color="secondary"
                           >
                             <EditIcon fontSize="small" />
                           </IconButton>
@@ -554,7 +553,7 @@ export default function Customers({
                           <IconButton
                             size="small"
                             onClick={() => setDeletingCustomer(customer)}
-                            sx={{ color: "#c62828" }}
+                            color="error"
                           >
                             <DeleteIcon fontSize="small" />
                           </IconButton>
@@ -634,7 +633,7 @@ export default function Customers({
           <Button
             variant="contained"
             onClick={handleSaveQuickDebt}
-            sx={{ bgcolor: "#b45309", "&:hover": { bgcolor: "#92400e" } }}
+            color="warning"
           >
             Saqlash
           </Button>
@@ -675,7 +674,7 @@ export default function Customers({
           <Button
             variant="contained"
             onClick={handleAddCustomer}
-            sx={{ bgcolor: "#1e5b3d" }}
+            color="secondary"
           >
             Saqlash
           </Button>
@@ -714,7 +713,7 @@ export default function Customers({
           <Button
             variant="contained"
             onClick={handleSaveEdit}
-            sx={{ bgcolor: "#1e5b3d" }}
+            color="secondary"
           >
             Saqlash
           </Button>

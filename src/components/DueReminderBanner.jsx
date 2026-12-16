@@ -1,8 +1,10 @@
-import { Alert, Stack, Typography } from "@mui/material";
+import { useState } from "react";
+import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
 
 export default function DueReminderBanner({ customers = [] }) {
+  const [copyState, setCopyState] = useState("idle");
   const today = getTodayISODate();
   const dueSoonDate = new Date(`${today}T00:00:00`);
   dueSoonDate.setDate(dueSoonDate.getDate() + 3);
@@ -24,22 +26,83 @@ export default function DueReminderBanner({ customers = [] }) {
 
   if (!reminders.length) return null;
   const overdueCount = reminders.filter(({ debt }) => isDebtOverdue(debt, today)).length;
+  const dueSoonCount = reminders.length - overdueCount;
+  const summary = `${overdueCount} ta qarzning muddati o‘tgan, ${dueSoonCount} ta qarzning muddati 3 kun ichida tugaydi.`;
+
+  const copyReminderText = async () => {
+    const text = [
+      summary,
+      ...reminders.map(
+        ({ customer, debt }) =>
+          `${customer.name} — ${formatMoney(debt.remainingAmount)}, ${
+            isDebtOverdue(debt, today)
+              ? "muddati o‘tgan"
+              : `muddat: ${debt.dueDate}`
+          }`
+      ),
+    ].join("\n");
+
+    try {
+      if (!globalThis.navigator?.clipboard?.writeText) {
+        throw new Error("Bu brauzer matn nusxalashni qo‘llamaydi");
+      }
+      await globalThis.navigator.clipboard.writeText(text);
+      setCopyState("copied");
+      globalThis.setTimeout(() => setCopyState("idle"), 2000);
+    } catch (error) {
+      console.error("Eslatma matnini nusxalashda xatolik:", error);
+      setCopyState("error");
+    }
+  };
 
   return (
-    <Alert severity={overdueCount ? "error" : "warning"} sx={{ mb: 2.5, borderRadius: 3 }}>
-      <Typography fontWeight={800} sx={{ mb: 0.5 }}>
-        {overdueCount
-          ? `${overdueCount} ta qarz muddati o‘tgan`
-          : "Yaqin 3 kunda qaytarish muddati keladigan qarzlar"}
-      </Typography>
-      <Stack spacing={0.25}>
-        {reminders.map(({ customer, debt }) => (
-          <Typography key={`${customer.id}-${debt.id}`} variant="body2">
-            {customer.name} · {debt.title || "Qarz"} · {formatMoney(debt.remainingAmount)} ·{" "}
-            {isDebtOverdue(debt, today) ? "muddati o‘tgan" : debt.dueDate}
+    <Alert
+      severity="warning"
+      action={
+        <Button
+          color="inherit"
+          size="small"
+          onClick={copyReminderText}
+          sx={{ whiteSpace: "nowrap", alignSelf: "center" }}
+        >
+          {copyState === "copied"
+            ? "Nusxalandi"
+            : "Eslatma matnini nusxalash"}
+        </Button>
+      }
+      sx={{
+        mb: 2,
+        borderRadius: 3,
+        bgcolor: "custom.warningBanner",
+        borderColor: "custom.warningBannerBorder",
+        color: "custom.warningBannerText",
+        alignItems: "flex-start",
+        "& .MuiAlert-icon": { color: "warning.main" },
+        "& .MuiAlert-action": {
+          alignItems: "center",
+          pt: 0,
+          mr: 0,
+        },
+      }}
+    >
+      <Box>
+        <Typography fontWeight={700} sx={{ mb: 0.5 }}>
+          {summary}
+        </Typography>
+        <Stack spacing={0.25} sx={{ display: { xs: "none", sm: "flex" } }}>
+          {reminders.map(({ customer, debt }) => (
+            <Typography key={`${customer.id}-${debt.id}`} variant="body2">
+              {customer.name} · {debt.title || "Qarz"} · {formatMoney(debt.remainingAmount)} ·{" "}
+              {isDebtOverdue(debt, today) ? "muddati o‘tgan" : debt.dueDate}
+            </Typography>
+          ))}
+        </Stack>
+        {copyState === "error" && (
+          <Typography variant="caption" role="alert">
+            Eslatmani nusxalab bo‘lmadi. Brauzer ruxsatini tekshiring.
           </Typography>
-        ))}
-      </Stack>
+        )}
+      </Box>
     </Alert>
   );
 }
