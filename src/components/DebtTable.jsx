@@ -296,7 +296,7 @@ export default function DebtTable({
         {visibleCustomers.map((customer) => {
           const overdue = debtMetadata.get(String(customer.id))?.overdue || false;
           const paid = Number(customer.debt || 0) <= 0;
-          const dueDate = getDueDate(customer);
+          const dueDate = debtMetadata.get(String(customer.id))?.dueDate || "";
           return (
             <Paper
               key={customer.id}
@@ -457,7 +457,9 @@ export default function DebtTable({
                       {formatMoney(customer.debt)}
                     </Typography>
                   </TableCell>
-                  <TableCell>{getDueDate(customer) || "—"}</TableCell>
+                  <TableCell>
+                    {debtMetadata.get(String(customer.id))?.dueDate || "—"}
+                  </TableCell>
                   <TableCell>
                     <Chip
                       size="small"

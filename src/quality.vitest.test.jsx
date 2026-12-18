@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import CustomerPortal from "./pages/CustomerPortal.jsx";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import DebtTable from "./components/DebtTable.jsx";
 import { formatMoney } from "./utils/formatters.js";
 import {
   getCustomerDebtTotals,
@@ -94,6 +95,39 @@ describe("qarz va to‘lov hisoblari", () => {
       totalPaid: 0,
       remaining: 0,
     });
+  });
+});
+
+describe("qarz jadvali", () => {
+  it("muddati bor mijoz qarzini render qiladi", () => {
+    const customer = {
+      id: "due-customer",
+      name: "Muddatli mijoz",
+      phone: "90 123 45 67",
+      debt: 25_000,
+      history: [
+        {
+          id: "due-debt",
+          type: "debt",
+          amount: 25_000,
+          dueDate: "2026-12-25",
+          date: "2026-12-01",
+        },
+      ],
+    };
+
+    render(
+      <DebtTable
+        customers={[customer]}
+        filteredCustomers={[customer]}
+        activeDebtorCount={1}
+        overdueDebtCount={0}
+        filterStatus="all"
+        search=""
+      />
+    );
+
+    expect(screen.getAllByText("2026-12-25").length).toBeGreaterThan(0);
   });
 });
 
