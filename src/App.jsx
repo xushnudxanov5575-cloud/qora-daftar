@@ -1143,7 +1143,6 @@ function AppContent() {
   return (
     <ThemeProvider theme={appTheme}>
       <CssBaseline />
-      <BrowserRouter>
         <ResponsiveLayout
           title={shopName}
           authUser={authUser}
@@ -1273,7 +1272,6 @@ function AppContent() {
             )}
           </Suspense>
         </ResponsiveLayout>
-      </BrowserRouter>
       {renderCommandDialog()}
       {renderToast()}
     </ThemeProvider>
@@ -1282,8 +1280,10 @@ function AppContent() {
 
 export default function App() {
   return (
-    <DebtStoreProvider initialCustomers={initialCustomers}>
-      <AppContent />
-    </DebtStoreProvider>
+    <BrowserRouter>
+      <DebtStoreProvider initialCustomers={initialCustomers}>
+        <AppContent />
+      </DebtStoreProvider>
+    </BrowserRouter>
   );
 }
