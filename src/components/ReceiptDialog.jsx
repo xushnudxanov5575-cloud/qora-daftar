@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import {
   Box,
   Button,
@@ -23,6 +25,19 @@ export default function ReceiptDialog({
   totalPaid,
   onClose,
 }) {
+  const [qrDataUrl, setQrDataUrl] = useState("");
+
+  useEffect(() => {
+    if (!open || !customer) return;
+    const debtId = target?.debt?.id || "all";
+    const phone = String(customer.phone || "").replace(/\D/g, "");
+    const code = String(target?.receiptNumber || `${phone.slice(-4)}${String(debtId).slice(-4)}`);
+    const portalUrl = `${window.location.origin}/portal?phone=${encodeURIComponent(phone)}&code=${encodeURIComponent(code)}&debt=${encodeURIComponent(debtId)}`;
+    QRCode.toDataURL(portalUrl, { width: 160, margin: 1 })
+      .then(setQrDataUrl)
+      .catch(() => setQrDataUrl(""));
+  }, [open, customer, target]);
+
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle fontWeight={800}>Chek / ma’lumotnoma</DialogTitle>
@@ -108,6 +123,14 @@ export default function ReceiptDialog({
           <Typography variant="caption" color="text.secondary">
             Chop etilgan sana: {target?.printedAt}
           </Typography>
+          {qrDataUrl && (
+            <Box sx={{ display: "grid", justifyItems: "center", mt: 2 }}>
+              <Box component="img" src={qrDataUrl} alt="Mijoz hisobiga QR-kod" sx={{ width: 160, height: 160 }} />
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                Hisobotni himoyalangan mijoz portali orqali ko‘rish
+              </Typography>
+            </Box>
+          )}
         </Paper>
       </DialogContent>
       <DialogActions sx={{ p: 2 }}>

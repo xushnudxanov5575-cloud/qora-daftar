@@ -1,3 +1,5 @@
+import { logError } from "./logger.js";
+
 export function normalizeText(value = "") {
   return String(value || "")
     .trim()
@@ -168,7 +170,7 @@ export async function verifySecret(inputSecret = "", storedSecret = "") {
       }
       return difference === 0;
     } catch (error) {
-      console.error("Parol xeshini tekshirishda xatolik:", error);
+      logError(error, { area: "password-hash-verify" });
       return false;
     }
   }

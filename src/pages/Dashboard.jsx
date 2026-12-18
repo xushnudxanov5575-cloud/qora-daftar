@@ -42,6 +42,7 @@ import {
 import { formatMoney } from "../utils/formatters";
 import { parsePositiveAmount } from "../utils/validation";
 import { parseDebtExcelRows } from "../utils/excelImport";
+import { logError } from "../utils/logger.js";
 
 const DASHBOARD_FILTERS_KEY = "qora-daftar-dashboard-filters";
 
@@ -59,7 +60,7 @@ function readDashboardFilters() {
         : "all",
     };
   } catch (error) {
-    console.error("Qidiruv filtrlarini yuklashda xatolik:", error);
+    logError(error, { area: "dashboard-filter-load" });
     return { search: "", filterStatus: "all" };
   }
 }
@@ -119,7 +120,7 @@ export default function Dashboard({
         JSON.stringify(dashboardFilters)
       );
     } catch (error) {
-      console.error("Qidiruv filtrlarini saqlashda xatolik:", error);
+      logError(error, { area: "dashboard-filter-save" });
     }
   }, [dashboardFilters]);
 
@@ -436,7 +437,7 @@ export default function Dashboard({
           });
         }
       } catch (error) {
-        console.error("Excel faylini import qilishda xatolik:", error);
+        logError(error, { area: "excel-import" });
         setExcelImportMessage({
           severity: "error",
           text: error.message || "Excel faylini o‘qib bo‘lmadi.",
@@ -541,7 +542,7 @@ export default function Dashboard({
         }
       } catch (err) {
         alert("Fayl noto‘g‘ri yoki buzilgan!");
-        console.error(err);
+        logError(err, { area: "backup-import" });
       }
 
       event.target.value = "";
@@ -852,6 +853,7 @@ export default function Dashboard({
             }}
             sx={{ mb: 2 }}
             autoFocus
+            autoComplete="name"
           />
 
           <PhoneField
@@ -907,6 +909,7 @@ export default function Dashboard({
             }}
             sx={{ mb: 2 }}
             autoFocus
+            autoComplete="name"
           />
 
           <PhoneField

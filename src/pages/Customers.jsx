@@ -605,6 +605,14 @@ export default function Customers({
             }}
             sx={{ mt: 1, mb: 2 }}
             autoFocus
+            slotProps={{
+              htmlInput: {
+                inputMode: "numeric",
+                min: 1,
+                step: 1,
+                autoComplete: "off",
+              },
+            }}
           />
           <TextField
             fullWidth
@@ -621,6 +629,7 @@ export default function Customers({
             placeholder="Yozmasangiz ham bo‘ladi"
             value={productName}
             onChange={(e) => setProductName(e.target.value)}
+            autoComplete="off"
           />
           {debtError && (
             <Alert severity="error" sx={{ mt: 2 }}>
@@ -654,6 +663,7 @@ export default function Customers({
             }}
             sx={{ mt: 1, mb: 2 }}
             autoFocus
+            autoComplete="name"
           />
           <PhoneField
             label="Telefon raqami"
@@ -696,6 +706,7 @@ export default function Customers({
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
             sx={{ mt: 1, mb: 2 }}
+            autoComplete="name"
           />
           <PhoneField
             label="Telefon raqami"

@@ -1,4 +1,5 @@
 import { api, STORAGE_KEYS } from "./storage.js";
+import { logError } from "./logger.js";
 
 let writeQueue = Promise.resolve();
 
@@ -18,7 +19,7 @@ export function logActivity(action, details = {}, actor = "Admin") {
       await api.set(STORAGE_KEYS.auditLog, [entry, ...entries].slice(0, 500));
     })
     .catch((error) => {
-      console.error("Faoliyat jurnaliga yozishda xatolik:", error);
+      logError(error, { area: "audit-log-write" });
     });
   return writeQueue;
 }

@@ -24,19 +24,14 @@ import SearchIcon from "@mui/icons-material/Search";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
+import * as XLSX from "xlsx";
 
-import { extractUzLocalDigits, formatUzPhoneInput } from "../utils/textHelpers";
+import {
+  extractUzLocalDigits,
+  formatUzPhoneInput,
+} from "../utils/textHelpers";
 import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
 import { formatMoney } from "../utils/formatters";
-
-function getDueDate(customer) {
-  return (
-    getCustomerDebtSummaries(customer)
-      .filter((debt) => Number(debt.remainingAmount) > 0 && debt.dueDate)
-      .map((debt) => debt.dueDate)
-      .sort()[0] || ""
-  );
-}
 
 export default function DebtTable({
   customers,
@@ -60,19 +55,39 @@ export default function DebtTable({
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [selectedIds, setSelectedIds] = useState([]);
+  const debtMetadata = useMemo(
+    () =>
+      new Map(
+        filteredCustomers.map((customer) => {
+          const debtSummaries = getCustomerDebtSummaries(customer);
+          const dueDates = debtSummaries
+            .filter((debt) => Number(debt.remainingAmount) > 0 && debt.dueDate)
+            .map((debt) => debt.dueDate)
+            .sort();
+          return [
+            String(customer.id),
+            {
+              dueDate: dueDates[0] || "",
+              overdue: debtSummaries.some(isDebtOverdue),
+            },
+          ];
+        })
+      ),
+    [filteredCustomers]
+  );
   const sortedCustomers = useMemo(() => {
     return [...filteredCustomers].sort((a, b) => {
       const left =
         sortBy === "debt"
           ? Number(a.debt || 0)
           : sortBy === "dueDate"
-            ? getDueDate(a)
+            ? debtMetadata.get(String(a.id))?.dueDate || ""
             : String(a[sortBy] || "");
       const right =
         sortBy === "debt"
           ? Number(b.debt || 0)
           : sortBy === "dueDate"
-            ? getDueDate(b)
+            ? debtMetadata.get(String(b.id))?.dueDate || ""
             : String(b[sortBy] || "");
       const result =
         typeof left === "number"
@@ -80,7 +95,7 @@ export default function DebtTable({
           : left.localeCompare(right, "uz", { sensitivity: "base" });
       return sortDirection === "asc" ? result : -result;
     });
-  }, [filteredCustomers, sortBy, sortDirection]);
+  }, [debtMetadata, filteredCustomers, sortBy, sortDirection]);
   const safePage = Math.min(page, Math.max(0, Math.ceil(sortedCustomers.length / rowsPerPage) - 1));
   const visibleCustomers = sortedCustomers.slice(
     safePage * rowsPerPage,
@@ -114,6 +129,42 @@ export default function DebtTable({
     if (!window.confirm(`${selected.length} ta mijozni o‘chirishni tasdiqlaysizmi?`)) return;
     onDeleteMany?.(selected);
     setSelectedIds([]);
+  };
+
+  const getSelectedCustomers = () =>
+    filteredCustomers.filter((customer) =>
+      selectedIds.includes(String(customer.id))
+    );
+
+  const prepareBulkReminder = async () => {
+    const selected = getSelectedCustomers();
+    if (!selected.length) return;
+    const text = selected
+      .map(
+        (customer) =>
+          `${customer.name}: joriy qarz ${formatMoney(customer.debt)}`
+      )
+      .join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      window.alert("Tanlangan mijozlar uchun eslatma matni nusxalandi.");
+    } catch {
+      window.prompt("Eslatma matnini nusxalang:", text);
+    }
+  };
+
+  const exportSelectedExcel = () => {
+    const selected = getSelectedCustomers();
+    if (!selected.length) return;
+    const rows = selected.map((customer) => ({
+      Mijoz: customer.name,
+      Telefon: formatUzPhoneInput(customer.phone) || customer.phone,
+      "Qolgan qarz": Number(customer.debt || 0),
+    }));
+    const workbook = XLSX.utils.book_new();
+    const sheet = XLSX.utils.json_to_sheet(rows);
+    XLSX.utils.book_append_sheet(workbook, sheet, "Tanlangan mijozlar");
+    XLSX.writeFile(workbook, "tanlangan-mijozlar.xlsx");
   };
 
   const countByStatus = {
@@ -214,6 +265,7 @@ export default function DebtTable({
               ),
             },
           }}
+          autoComplete="off"
         />
         <Button
           variant="contained"
@@ -229,6 +281,12 @@ export default function DebtTable({
           <Typography variant="body2" color="text.secondary">
             {selectedIds.length} ta tanlandi
           </Typography>
+          <Button size="small" variant="outlined" onClick={prepareBulkReminder}>
+            Eslatma matni
+          </Button>
+          <Button size="small" variant="outlined" onClick={exportSelectedExcel}>
+            Excel
+          </Button>
           <Button size="small" color="error" onClick={handleBulkDelete}>
             Tanlanganlarni o‘chirish
           </Button>
@@ -236,7 +294,7 @@ export default function DebtTable({
       )}
       <Stack spacing={1.25} sx={{ display: { xs: "flex", md: "none" } }}>
         {visibleCustomers.map((customer) => {
-          const overdue = getCustomerDebtSummaries(customer).some(isDebtOverdue);
+          const overdue = debtMetadata.get(String(customer.id))?.overdue || false;
           const paid = Number(customer.debt || 0) <= 0;
           const dueDate = getDueDate(customer);
           return (
@@ -369,7 +427,7 @@ export default function DebtTable({
           </TableHead>
           <TableBody>
             {visibleCustomers.map((customer) => {
-              const overdue = getCustomerDebtSummaries(customer).some(isDebtOverdue);
+              const overdue = debtMetadata.get(String(customer.id))?.overdue || false;
               return (
                 <TableRow
                   key={customer.id}

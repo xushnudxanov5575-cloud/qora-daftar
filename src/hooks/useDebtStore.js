@@ -13,6 +13,7 @@ import {
   normalizeDebtRecord,
 } from "../utils/debtUtils.js";
 import { mergeAccountsIntoCustomers } from "../utils/customerUtils.js";
+import { logError } from "../utils/logger.js";
 
 const DebtStoreContext = createContext(null);
 
@@ -87,7 +88,7 @@ export function DebtStoreProvider({ initialCustomers, children }) {
         dispatch({ type: "hydrate", customers: loadedCustomers });
       })
       .catch((error) => {
-        console.error("Qarzlar IndexedDB’dan yuklanmadi:", error);
+        logError(error, { area: "debt-store-load" });
         if (!cancelled) {
           dispatch({
             type: "loadError",
@@ -108,7 +109,7 @@ export function DebtStoreProvider({ initialCustomers, children }) {
   useEffect(() => {
     if (!state.ready || state.error) return;
     api.set(STORAGE_KEYS.customers, state.customers).catch((error) => {
-      console.error("Qarzlarni IndexedDB’da saqlab bo‘lmadi:", error);
+      logError(error, { area: "debt-store-save" });
     });
   }, [state.customers, state.error, state.ready]);
 

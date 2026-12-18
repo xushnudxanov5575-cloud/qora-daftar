@@ -19,13 +19,25 @@ import {
   encodeSecret,
   extractUzLocalDigits,
   formatUzPhoneInput,
-  isValidUzPhone,
   isHashedSecret,
   LEGACY_DEFAULT_ADMIN_SECRET,
   normalizeText,
   verifySecret,
 } from "../utils/textHelpers";
 import { getTodayISODate } from "../utils/formatters";
+import {
+  adminLoginSchema,
+  customerLoginSchema,
+  customerRegistrationSchema,
+  passwordChangeSchema,
+} from "../utils/validation";
+import { logError } from "../utils/logger.js";
+import {
+  clearFailedLogins,
+  getLoginLockStatus,
+  recordFailedLogin,
+} from "../utils/loginSecurity";
+import { getTotpFactor, verifyTotpCode } from "../utils/mfa";
 
 export default function EntryGate({
   shopName = "Qora Daftar",
@@ -52,6 +64,9 @@ export default function EntryGate({
   const [adminLogin, setAdminLogin] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [adminError, setAdminError] = useState("");
+  const [sellerLogin, setSellerLogin] = useState("");
+  const [sellerPassword, setSellerPassword] = useState("");
+  const [sellerError, setSellerError] = useState("");
   const [changeDefaultPasswordOpen, setChangeDefaultPasswordOpen] =
     useState(false);
   const [pendingAdminProfile, setPendingAdminProfile] = useState(null);
@@ -59,13 +74,28 @@ export default function EntryGate({
   const [confirmAdminPassword, setConfirmAdminPassword] = useState("");
   const [passwordChangeError, setPasswordChangeError] = useState("");
   const [passwordChangeLoading, setPasswordChangeLoading] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
+  const [mfaCode, setMfaCode] = useState("");
+  const [mfaFactorId, setMfaFactorId] = useState("");
+  const [mfaError, setMfaError] = useState("");
+  const [mfaLoading, setMfaLoading] = useState(false);
 
   const handleCustomerLogin = async () => {
-    const targetLocal = extractUzLocalDigits(loginPhone);
-    const cleanPass = String(loginPassword || "").trim();
-
-    if (!isValidUzPhone(loginPhone)) {
-      setCustomerError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
+    const validation = customerLoginSchema.safeParse({
+      phone: loginPhone,
+      password: loginPassword,
+    });
+    if (!validation.success) {
+      setCustomerError(validation.error.issues[0]?.message);
+      return;
+    }
+    const targetLocal = extractUzLocalDigits(validation.data.phone);
+    const cleanPass = validation.data.password;
+    const lockStatus = getLoginLockStatus(`customer:${targetLocal}`);
+    if (lockStatus.locked) {
+      setCustomerError(
+        `Juda ko‘p noto‘g‘ri urinish. ${lockStatus.retryAfterSeconds} soniyadan keyin qayta urinib ko‘ring.`
+      );
       return;
     }
 
@@ -74,8 +104,11 @@ export default function EntryGate({
     );
 
     if (!found) {
+      const failed = recordFailedLogin(`customer:${targetLocal}`);
       setCustomerError(
-        "Bu telefon raqami bilan akkaunt topilmadi. «Yangi akkaunt ochish» bo‘limidan ro‘yxatdan o‘ting."
+        failed.locked
+          ? `Juda ko‘p noto‘g‘ri urinish. ${failed.retryAfterSeconds} soniyadan keyin qayta urinib ko‘ring.`
+          : "Bu telefon raqami bilan akkaunt topilmadi. «Yangi akkaunt ochish» bo‘limidan ro‘yxatdan o‘ting."
       );
       return;
     }
@@ -83,7 +116,12 @@ export default function EntryGate({
     const storedSecret = found.passwordHash || found.password || "";
     try {
       if (!cleanPass || !(await verifySecret(cleanPass, storedSecret))) {
-        setCustomerError("Parol noto‘g‘ri kiritildi");
+        const failed = recordFailedLogin(`customer:${targetLocal}`);
+        setCustomerError(
+          failed.locked
+            ? `Juda ko‘p noto‘g‘ri urinish. ${failed.retryAfterSeconds} soniyadan keyin qayta urinib ko‘ring.`
+            : "Parol noto‘g‘ri kiritildi"
+        );
         return;
       }
 
@@ -92,12 +130,13 @@ export default function EntryGate({
         onMigrateCustomerPassword?.(found.id, passwordHash);
       }
     } catch (error) {
-      console.error("Mijoz parolini tekshirishda xatolik:", error);
+      logError(error, { area: "customer-login" });
       setCustomerError("Parolni xavfsiz tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
       return;
     }
 
     const formattedPhone = formatUzPhoneInput(found.phone) || found.phone;
+    clearFailedLogins(`customer:${targetLocal}`);
     setCustomerError("");
     onLoginCustomer?.({
       ...found,
@@ -108,22 +147,17 @@ export default function EntryGate({
   };
 
   const handleCustomerRegister = async () => {
-    const cleanName = String(regName || "").trim();
-    const formattedPhone = formatUzPhoneInput(regPhone);
-    const cleanPass = String(regPassword || "").trim();
-
-    if (!cleanName) {
-      setCustomerError("Ism va familiyangizni kiriting");
+    const validation = customerRegistrationSchema.safeParse({
+      name: regName,
+      phone: regPhone,
+      password: regPassword,
+    });
+    if (!validation.success) {
+      setCustomerError(validation.error.issues[0]?.message);
       return;
     }
-    if (!isValidUzPhone(formattedPhone)) {
-      setCustomerError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
-      return;
-    }
-    if (!cleanPass || cleanPass.length < 8) {
-      setCustomerError("Kamida 8 ta belgidan iborat parol o‘rnating");
-      return;
-    }
+    const { name: cleanName, phone: formattedPhone, password: cleanPass } =
+      validation.data;
 
     const newLocal = extractUzLocalDigits(formattedPhone);
     const exists = (customerAccounts || []).some(
@@ -140,7 +174,7 @@ export default function EntryGate({
     try {
       passwordHash = await encodeSecret(cleanPass);
     } catch (error) {
-      console.error("Mijoz parolini xeshlashda xatolik:", error);
+      logError(error, { area: "customer-password-hash" });
       setCustomerError("Parolni xavfsiz saqlab bo‘lmadi. Qayta urinib ko‘ring.");
       return;
     }
@@ -159,12 +193,56 @@ export default function EntryGate({
     onRegisterCustomer?.(newAccount);
   };
 
-  const handleAdminSubmit = async () => {
-    const cleanLogin = normalizeText(adminLogin);
-    const cleanPass = String(adminPassword || "").trim();
+  const handleSellerSubmit = async () => {
+    const login = sellerLogin.trim();
+    const password = sellerPassword;
+    if (!login || !password) {
+      setSellerError("Seller login va parolini kiriting.");
+      return;
+    }
+    const seller = (adminCredentials?.sellers || []).find(
+      (item) => String(item.login).toLowerCase() === login.toLowerCase()
+    );
+    if (!seller) {
+      setSellerError("Seller akkaunti topilmadi.");
+      return;
+    }
+    try {
+      const passOk = await verifySecret(password, seller.passwordHash || "");
+      if (!passOk) {
+        setSellerError("Seller login yoki parol noto‘g‘ri.");
+        return;
+      }
+      setSellerError("");
+      onLoginAdmin?.({
+        id: seller.id,
+        role: "seller",
+        name: seller.name,
+        login: seller.login,
+      });
+    } catch (error) {
+      logError(error, { area: "seller-login" });
+      setSellerError("Seller parolini tekshirib bo‘lmadi.");
+    }
+  };
 
-    if (!cleanLogin || !cleanPass) {
-      setAdminError("Admin login va parolini kiriting");
+  const handleAdminSubmit = async () => {
+    const validation = adminLoginSchema.safeParse({
+      login: adminLogin,
+      password: adminPassword,
+    });
+    if (!validation.success) {
+      setAdminError(validation.error.issues[0]?.message);
+      return;
+    }
+    const cleanLogin = normalizeText(validation.data.login);
+    const cleanPass = validation.data.password;
+    const adminIdentity = `admin:${cleanLogin}`;
+    const lockStatus = getLoginLockStatus(adminIdentity);
+    if (lockStatus.locked) {
+      setAdminError(
+        `Juda ko‘p noto‘g‘ri urinish. ${lockStatus.retryAfterSeconds} soniyadan keyin qayta urinib ko‘ring.`
+      );
       return;
     }
 
@@ -179,16 +257,22 @@ export default function EntryGate({
     try {
       passOk = await verifySecret(cleanPass, expectedSecret);
     } catch (error) {
-      console.error("Admin parolini tekshirishda xatolik:", error);
+      logError(error, { area: "admin-login" });
       setAdminError("Parolni tekshirib bo‘lmadi. Qayta urinib ko‘ring.");
       return;
     }
 
     if (!loginOk || !passOk) {
-      setAdminError("Admin login yoki parol noto‘g‘ri");
+      const failed = recordFailedLogin(adminIdentity);
+      setAdminError(
+        failed.locked
+          ? `Juda ko‘p noto‘g‘ri urinish. ${failed.retryAfterSeconds} soniyadan keyin qayta urinib ko‘ring.`
+          : "Admin login yoki parol noto‘g‘ri"
+      );
       return;
     }
 
+    clearFailedLogins(adminIdentity);
     setAdminError("");
     const adminProfile = {
       id: "admin",
@@ -203,23 +287,43 @@ export default function EntryGate({
       return;
     }
 
+    if (adminCredentials?.mfaEnabled) {
+      try {
+        const factor = await getTotpFactor();
+        if (!factor) {
+          setAdminError(
+            "Supabase hisobingizga tasdiqlangan TOTP faktori ulanmagan."
+          );
+          return;
+        }
+        setPendingAdminProfile(adminProfile);
+        setMfaFactorId(factor.id);
+        setMfaCode("");
+        setMfaError("");
+        setMfaOpen(true);
+        return;
+      } catch (error) {
+        logError(error, { area: "admin-mfa-list" });
+        setAdminError(
+          error?.message || "Supabase MFA tekshiruvida xatolik yuz berdi."
+        );
+        return;
+      }
+    }
+
     onLoginAdmin?.(adminProfile);
   };
 
   const handleChangeDefaultPassword = async () => {
-    const cleanNewPassword = newAdminPassword.trim();
-    if (cleanNewPassword.length < 8) {
-      setPasswordChangeError("Yangi parol kamida 8 ta belgidan iborat bo‘lsin");
+    const validation = passwordChangeSchema.safeParse({
+      password: newAdminPassword,
+      confirmPassword: confirmAdminPassword,
+    });
+    if (!validation.success) {
+      setPasswordChangeError(validation.error.issues[0]?.message);
       return;
     }
-    if (cleanNewPassword === "admin123") {
-      setPasswordChangeError("Standart paroldan boshqa parol tanlang");
-      return;
-    }
-    if (cleanNewPassword !== confirmAdminPassword.trim()) {
-      setPasswordChangeError("Yangi parollar mos kelmadi");
-      return;
-    }
+    const cleanNewPassword = validation.data.password;
 
     setPasswordChangeLoading(true);
     try {
@@ -236,12 +340,47 @@ export default function EntryGate({
       }
       setChangeDefaultPasswordOpen(false);
       setPasswordChangeError("");
-      onLoginAdmin?.(pendingAdminProfile);
+      if (adminCredentials?.mfaEnabled) {
+        try {
+          const factor = await getTotpFactor();
+          if (!factor) throw new Error("Supabase TOTP faktori topilmadi");
+          setMfaFactorId(factor.id);
+          setMfaCode("");
+          setMfaError("");
+          setMfaOpen(true);
+        } catch (error) {
+          logError(error, { area: "admin-mfa-list" });
+          setPasswordChangeError(
+            error?.message || "Supabase MFA sozlamasini tekshirib bo‘lmadi."
+          );
+        }
+      } else {
+        onLoginAdmin?.(pendingAdminProfile);
+      }
     } catch (error) {
-      console.error("Admin parolini yangilashda xatolik:", error);
+      logError(error, { area: "admin-password-change" });
       setPasswordChangeError("Parolni saqlab bo‘lmadi. Qayta urinib ko‘ring.");
     } finally {
       setPasswordChangeLoading(false);
+    }
+  };
+
+  const handleVerifyMfa = async () => {
+    if (!/^\d{6}$/.test(mfaCode)) {
+      setMfaError("6 raqamli autentifikator kodini kiriting.");
+      return;
+    }
+    setMfaLoading(true);
+    try {
+      await verifyTotpCode(mfaFactorId, mfaCode);
+      setMfaOpen(false);
+      setMfaError("");
+      onLoginAdmin?.(pendingAdminProfile);
+    } catch (error) {
+      logError(error, { area: "admin-mfa-verify" });
+      setMfaError(error?.message || "MFA kodi noto‘g‘ri yoki muddati tugagan.");
+    } finally {
+      setMfaLoading(false);
     }
   };
 
@@ -249,6 +388,7 @@ export default function EntryGate({
     setRoleTab(nextRole);
     setCustomerError("");
     setAdminError("");
+    setSellerError("");
   };
 
   const handleCustomerModeChange = (nextMode) => {
@@ -333,6 +473,19 @@ export default function EntryGate({
           >
             Admin kirishi
           </Button>
+          <Button
+            fullWidth
+            variant={roleTab === "seller" ? "contained" : "outlined"}
+            onClick={() => handleRoleChange("seller")}
+            sx={{
+              py: 1.3,
+              borderRadius: 3,
+              fontWeight: 800,
+              bgcolor: roleTab === "seller" ? "secondary.main" : "transparent",
+            }}
+          >
+            Seller kirishi
+          </Button>
         </Stack>
 
         <Divider sx={{ mb: 3 }} />
@@ -400,6 +553,7 @@ export default function EntryGate({
                     if (e.key === "Enter") handleCustomerLogin();
                   }}
                   sx={{ mb: 2 }}
+                  autoComplete="current-password"
                 />
 
                 {customerError && (
@@ -422,6 +576,48 @@ export default function EntryGate({
                   Mijoz kabinetiga kirish
                 </Button>
               </Box>
+            ) : roleTab === "seller" ? (
+              <Box>
+                <TextField
+                  fullWidth
+                  label="Seller login"
+                  value={sellerLogin}
+                  onChange={(event) => {
+                    setSellerLogin(event.target.value);
+                    setSellerError("");
+                  }}
+                  sx={{ mb: 2 }}
+                  autoComplete="username"
+                />
+                <TextField
+                  fullWidth
+                  type="password"
+                  label="Seller paroli"
+                  value={sellerPassword}
+                  onChange={(event) => {
+                    setSellerPassword(event.target.value);
+                    setSellerError("");
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") handleSellerSubmit();
+                  }}
+                  sx={{ mb: 2 }}
+                  autoComplete="current-password"
+                />
+                {sellerError && (
+                  <Alert severity="error" sx={{ mb: 2 }}>
+                    {sellerError}
+                  </Alert>
+                )}
+                <Button
+                  fullWidth
+                  variant="contained"
+                  onClick={handleSellerSubmit}
+                  sx={{ py: 1.4, borderRadius: 3, fontWeight: 800 }}
+                >
+                  Seller kabinetiga kirish
+                </Button>
+              </Box>
             ) : (
               <Box>
                 <TextField
@@ -435,6 +631,7 @@ export default function EntryGate({
                   }}
                   sx={{ mb: 2 }}
                   autoFocus
+                  autoComplete="name"
                 />
 
                 <PhoneField
@@ -458,6 +655,7 @@ export default function EntryGate({
                     setCustomerError("");
                   }}
                   sx={{ mb: 2 }}
+                  autoComplete="new-password"
                 />
 
                 <TextField
@@ -467,6 +665,7 @@ export default function EntryGate({
                   value={regAddress}
                   onChange={(e) => setRegAddress(e.target.value)}
                   sx={{ mb: 2 }}
+                  autoComplete="street-address"
                 />
 
                 {customerError && (
@@ -504,6 +703,7 @@ export default function EntryGate({
               }}
               sx={{ mb: 2 }}
               autoFocus
+              autoComplete="username"
             />
 
             <TextField
@@ -520,6 +720,7 @@ export default function EntryGate({
                 if (e.key === "Enter") handleAdminSubmit();
               }}
               sx={{ mb: 2 }}
+              autoComplete="current-password"
             />
 
             {adminError && (
@@ -566,6 +767,7 @@ export default function EntryGate({
               setPasswordChangeError("");
             }}
             sx={{ mb: 2 }}
+            autoComplete="new-password"
           />
           <TextField
             fullWidth
@@ -576,6 +778,7 @@ export default function EntryGate({
               setConfirmAdminPassword(event.target.value);
               setPasswordChangeError("");
             }}
+            autoComplete="new-password"
           />
           {passwordChangeError && (
             <Alert severity="error" sx={{ mt: 2 }}>
@@ -592,6 +795,45 @@ export default function EntryGate({
             sx={{ bgcolor: "primary.main" }}
           >
             {passwordChangeLoading ? "Saqlanmoqda..." : "Parolni saqlash"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      <Dialog
+        open={mfaOpen}
+        onClose={() => setMfaOpen(false)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle fontWeight={800}>Ikki bosqichli tasdiq</DialogTitle>
+        <DialogContent>
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Autentifikator ilovasidagi 6 raqamli joriy kodni kiriting.
+          </Alert>
+          <TextField
+            fullWidth
+            label="MFA kodi"
+            value={mfaCode}
+            onChange={(event) =>
+              setMfaCode(event.target.value.replace(/\D/g, "").slice(0, 6))
+            }
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            slotProps={{ htmlInput: { "aria-label": "Supabase TOTP MFA kodi" } }}
+          />
+          {mfaError && (
+            <Alert severity="error" sx={{ mt: 2 }}>
+              {mfaError}
+            </Alert>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ p: 3, pt: 0 }}>
+          <Button onClick={() => setMfaOpen(false)}>Bekor qilish</Button>
+          <Button
+            variant="contained"
+            onClick={handleVerifyMfa}
+            disabled={mfaLoading}
+          >
+            {mfaLoading ? "Tekshirilmoqda..." : "Tasdiqlash"}
           </Button>
         </DialogActions>
       </Dialog>

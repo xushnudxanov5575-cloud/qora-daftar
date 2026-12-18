@@ -11,7 +11,7 @@ import {
 } from "@mui/material";
 
 import { formatMoney } from "../utils/formatters";
-import { parsePositiveAmount } from "../utils/validation";
+import { validatePaymentAmount } from "../utils/validation";
 
 export default function PaymentDialog({
   open,
@@ -22,16 +22,17 @@ export default function PaymentDialog({
 }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("cash");
   const [error, setError] = useState("");
 
   const handleSubmit = () => {
-    const numericAmount = parsePositiveAmount(amount);
-    if (!numericAmount) {
-      setError("To‘lov summasi musbat, butun va 1 trillion so‘mdan oshmagan bo‘lishi kerak");
+    const validation = validatePaymentAmount(amount, remainingAmount);
+    if (!validation.success) {
+      setError(validation.error);
       return;
     }
 
-    const submitError = onSubmit(numericAmount, note);
+    const submitError = onSubmit(validation.amount, note, paymentMethod);
     if (submitError) setError(submitError);
   };
 
@@ -57,6 +58,15 @@ export default function PaymentDialog({
           }}
           sx={{ mb: 2 }}
           autoFocus
+          slotProps={{
+            htmlInput: {
+              inputMode: "numeric",
+              min: 1,
+              max: remainingAmount,
+              step: 1,
+              autoComplete: "off",
+            },
+          }}
         />
         <Button
           size="small"
@@ -69,11 +79,24 @@ export default function PaymentDialog({
           To‘liq yopish ({formatMoney(remainingAmount)})
         </Button>
         <TextField
+          select
+          fullWidth
+          label="To‘lov usuli"
+          value={paymentMethod}
+          onChange={(event) => setPaymentMethod(event.target.value)}
+          sx={{ mb: 2 }}
+        >
+          <option value="cash">Naqd</option>
+          <option value="card">Karta</option>
+          <option value="transfer">O‘tkazma</option>
+        </TextField>
+        <TextField
           fullWidth
           label="Izoh (ixtiyoriy)"
           placeholder="Masalan: Naqd pul berdi"
           value={note}
           onChange={(event) => setNote(event.target.value)}
+          autoComplete="off"
         />
         {error && (
           <Alert severity="error" sx={{ mt: 2 }}>

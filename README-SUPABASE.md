@@ -1,36 +1,81 @@
-# Qora Daftar — Supabase ulash
+# Qora Daftar — Supabase baza va RLS
 
-## 1. Muhit o'zgaruvchilari
+## Hozirgi holat
 
-Loyiha asosiy papkasida `.env.local` yarating (`.env.example` dan nusxa oling) va quyidagilarni to'ldiring:
+`supabase/migrations/001_init.sql` mijoz profillari, qarzlar, to‘lovlar,
+mahsulotlar, audit jurnali va sozlamalar uchun sxema hamda RLS siyosatlarini
+tayyorlaydi. Mavjud frontend autentifikatsiyasi hali Supabase Auth'ga
+ko‘chirilmagan; shu migratsiya yakka o‘zi login oqimini himoyalamaydi.
 
-- `VITE_SUPABASE_URL` — Supabase Project URL
-- `VITE_SUPABASE_ANON_KEY` — Publishable key (yoki legacy anon key)
-- `VITE_ADMIN_EMAIL` — Supabase Auth'da yaratilgan admin foydalanuvchisining email manzili
+## 1. Muhit sozlamalari
 
-`service_role` yoki `secret` kalitni frontend `.env` fayliga hech qachon qo'ymang.
+Loyiha papkasida `.env.local` yarating va Supabase loyiha qiymatlarini kiriting:
 
-## 2. Supabase Auth sozlamalari
-
-Mijozlar telefon + parol orqali ro'yxatdan o'tadi. Supabase Dashboard → Authentication → Providers → Phone bo'limida Phone provider'ni yoqing. Ushbu versiyada OTP oynasi hali yo'q; shuning uchun test uchun Confirm phone'ni o'chirib qo'yish kerak. Ishlab chiqarishda SMS provayder va OTP tasdiqlashni sozlang.
-
-## 3. Mijoz profili uchun RLS
-
-`supabase/rls-customer-signup.sql` faylidagi SQL'ni Supabase SQL Editor'da bajaring. Bu mijozga faqat o'z `user_id` qiymati bilan profil yaratish/yangilash imkonini beradi.
-
-## 4. Admin hisobini tayyorlash
-
-1. Supabase → Authentication → Users → Add user orqali admin uchun email va kuchli parol yarating.
-2. Admin foydalanuvchisining UUID `User ID` qiymatini nusxalang.
-3. SQL Editor'da quyidagini bajaring (UUID'ni almashtiring):
-
-```sql
-INSERT INTO public.user_roles (user_id, role)
-VALUES ('ADMIN_AUTH_USER_UUID', 'admin')
-ON CONFLICT (user_id) DO UPDATE SET role = EXCLUDED.role;
+```env
+VITE_SUPABASE_URL=https://YOUR_PROJECT.supabase.co
+VITE_SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
+VITE_ADMIN_EMAIL=admin@example.com
 ```
 
-4. `.env.local` ichidagi `VITE_ADMIN_EMAIL` ga shu admin emailni yozing.
+`service_role` yoki `secret` kalitni frontendga, `.env` fayliga yoki repoga
+qo‘ymang. Ular kerak bo‘ladigan server vazifalari faqat Edge Function secrets
+orqali sozlanadi.
+
+## 2. Sxema va RLS migratsiyasi
+
+1. Supabase loyihasining zaxira nusxasini oling.
+2. `public.debts` yoki `public.debt_items` eski va mos kelmaydigan sxemada
+   mavjud bo‘lsa, migratsiya ataylab xato bilan to‘xtaydi. Eski jadvallarni
+   arxivlamasdan yoki alohida migratsiya rejasini tuzmasdan davom etmang.
+3. Bo‘sh/yangi loyiha uchun `supabase/migrations/001_init.sql` faylini SQL
+   Editor'da bajaring. Unda `profiles`, `debts`, `payments`, `debt_items`,
+   `audit_log`, `settings`, indekslar, triggerlar, `debts_view` va RLS
+   siyosatlari bor.
+4. `profiles.role` ro‘li `auth.users` triggeri orqali faqat `customer` bo‘lib
+   yaratiladi. Profil faqat Auth telefon raqami tasdiqlangandan keyin ochiladi.
+   Mijoz boshqa birovning telefoni bilan profil qo‘sha olmaydi yoki o‘z rolini
+   o‘zgartira olmaydi.
+5. Birinchi admin Auth’da yaratilgach, uning UUID'сini olib, SQL Editor'da
+   quyidagini bajaring:
+
+```sql
+update public.profiles
+set role = 'admin'
+where id = 'AUTH_USER_UUID';
+```
+
+Rolni oddiy authenticated foydalanuvchi o‘zgartira olmaydi. Adminning to‘liq
+qarz tahriri `admin_update_debt` RPC orqali, mijoz tasdig‘i va izohi esa
+`update_debt_customer_feedback` RPC orqali bajariladi. Qoldiq qarz `payments`
+yig‘indisidan `debts_view` ichida hisoblanadi; ortiqcha to‘lovni trigger rad
+etadi.
+
+## 3. RLS izolyatsiya testi
+
+`supabase/tests/rls_customer_isolation.sql` SQL Editor'da admin sifatida
+ishga tushiriladigan tranzaksion sinovdir. U ikki test Auth foydalanuvchisini,
+qarz/to‘lov yozuvlarini va audit yozuvini yaratib, mijoz A boshqa mijoz B ning
+profilini, qarzini yoki to‘lovini ko‘rmasligini tekshiradi. Shuningdek, mijoz
+tasdiq/izohni faqat o‘z qarziga yozishi, profil/rolni soxtalashtira olmasligi
+va audit jurnalini o‘qiy olmasligini sinaydi. Oxirida `ROLLBACK` barcha test
+yozuvlarini bekor qiladi.
+
+Skript ichidagi `+998 90 000 00 01` va `+998 90 000 00 02` telefonlari
+loyihada ishlatilmagan bo‘lishi kerak; band bo‘lsa, test faylida boshqa ikkita
+raqam bilan almashtiring. Test xatosiz tugasa, RLS shartlari bajarilgan
+hisoblanadi.
+
+## 4. Auth provayderi
+
+Supabase Dashboard → Authentication → Providers bo‘limida Phone provayderini
+sozlang. Ishlab chiqarishda telefon raqami tasdig‘ini o‘chirmang; profil va
+RLS uchun tasdiqlangan Auth telefon raqami talab qilinadi. SMS provayder va
+tasdiqlash sozlamalarini Dashboard'da to‘ldiring.
+
+Frontend login/ro‘yxatdan o‘tish oqimi, eski mijoz parolini qayta o‘rnatish
+hamda IndexedDB ma’lumotlarini bulutga ko‘chirish keyingi bosqichda bajariladi.
+Ular tayyor bo‘lmaguncha yangi RLS sxemasini mavjud frontend bilan to‘liq
+ulangan deb hisoblamang.
 
 ## 5. Ishga tushirish
 
@@ -39,8 +84,4 @@ npm install
 npm run dev
 ```
 
-`.env.local` o'zgarganda Vite serverni to'xtatib, qayta ishga tushiring.
-
-## Eslatma
-
-Eski localStorage sinov ma'lumotlari avtomatik ravishda Supabase'ga ko'chirilmaydi. Avvalgi demo mijozlar bazaga kiritilmagan bo'lsa, admin panelida qayta qo'shing. Bu eski raqamli ID'larni UUID bilan aralashtirib yubormaslik uchun ataylab qilingan.
+`.env.local` o‘zgarganda Vite serverini qayta ishga tushiring.

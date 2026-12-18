@@ -16,7 +16,13 @@ import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
 
 import { formatMoney } from "../utils/formatters";
-import { parsePositiveAmount, parsePositiveInteger } from "../utils/validation";
+import { createInstallmentPlan } from "../utils/businessUtils";
+import {
+  parsePositiveAmount,
+  parsePositiveInteger,
+  validateDebtAmount,
+  validateDebtItems,
+} from "../utils/validation";
 
 export default function DebtForm({ customer, onClose, onSubmit }) {
   const [items, setItems] = useState([
@@ -25,6 +31,8 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [dueDate, setDueDate] = useState("");
+  const [installmentType, setInstallmentType] = useState("none");
+  const [installmentCount, setInstallmentCount] = useState("3");
   const [error, setError] = useState("");
   const hasProductItems = items.some(
     (item) => item.name.trim() || item.unitPrice.trim()
@@ -51,36 +59,49 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
     : parsePositiveAmount(amount) || 0;
 
   const handleSubmit = () => {
-    if (
-      hasProductItems &&
-      validItems.some((item) => !item.name || !item.quantity || !item.unitPrice)
-    ) {
-      setError("Har bir mahsulot uchun nom, musbat miqdor va narx kiriting");
-      return;
-    }
-    if (hasProductItems && itemsTotalInvalid) {
-      setError("Mahsulotlar jami 1 trillion so‘mdan oshmasligi kerak");
+    const currentDebt = Number(customer?.debt || 0);
+    const validation = hasProductItems
+      ? validateDebtItems(items, currentDebt)
+      : validateDebtAmount(amount, currentDebt);
+    if (!validation.success) {
+      setError(validation.error);
       return;
     }
 
-    const numericAmount = hasProductItems
-      ? parsedAmount
-      : parsePositiveAmount(amount);
-    if (!numericAmount) {
-      setError(`Qarz summasi 1 dan ${formatMoney(1_000_000_000_000)} gacha bo‘lgan butun son bo‘lsin`);
+    const numericAmount = hasProductItems ? validation.total : validation.amount;
+    const submittedItems = hasProductItems ? validation.items : [];
+    const projectedDebt = currentDebt + numericAmount;
+    const creditLimit = Number(customer?.creditLimit || 0);
+    let creditLimitOverride = false;
+    if (
+      creditLimit > 0 &&
+      projectedDebt > creditLimit &&
+      !customer?.creditLimitOverride &&
+      !(creditLimitOverride = window.confirm(
+        `Mijoz kredit limiti ${formatMoney(creditLimit)} so‘m. Yangi jami qarz ${formatMoney(projectedDebt)} so‘m bo‘ladi. Limitdan oshishni tasdiqlaysizmi?`
+      ))
+    ) {
+      setError("Kredit limitidan oshish admin tasdig‘idan so‘ng davom ettiriladi.");
       return;
     }
-    if (!parsePositiveAmount(Number(customer?.debt || 0) + numericAmount)) {
-      setError("Mijozning jami qarzi 1 trillion so‘mdan oshmasligi kerak");
-      return;
-    }
+
+    const planCount = parsePositiveInteger(installmentCount);
+    const installmentPlan =
+      installmentType !== "none" && planCount
+        ? createInstallmentPlan({
+            totalAmount: numericAmount,
+            count: planCount,
+            frequency: installmentType,
+            startDate: dueDate,
+          })
+        : [];
     onSubmit({
       amount: numericAmount,
       productName: hasProductItems
-        ? validItems.map((item) => item.name).join(", ")
+        ? submittedItems.map((item) => item.name).join(", ")
         : "Qo‘shimcha qarz",
       items: hasProductItems
-        ? validItems.map(({ name, quantity, unitPrice }) => ({
+        ? submittedItems.map(({ name, quantity, unitPrice }) => ({
             name,
             quantity,
             unitPrice,
@@ -88,11 +109,15 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
           }))
         : [],
       quantity:
-        hasProductItems && validItems.length === 1
-          ? validItems[0].quantity
+        hasProductItems && submittedItems.length === 1
+          ? submittedItems[0].quantity
           : null,
       note: note.trim(),
       dueDate: dueDate || null,
+      installmentType,
+      installmentCount: installmentType === "none" ? null : planCount,
+      installmentPlan,
+      creditLimitOverride,
     });
     onClose();
   };
@@ -149,6 +174,7 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
                   }
                 }
                 sx={{ gridColumn: { xs: "1 / -1", sm: "auto" } }}
+                autoComplete="off"
               />
               <TextField
                 fullWidth
@@ -167,7 +193,14 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
                     );
                   }
                 }
-                slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                slotProps={{
+                  htmlInput: {
+                    inputMode: "numeric",
+                    min: 1,
+                    step: 1,
+                    autoComplete: "off",
+                  },
+                }}
               />
               <TextField
                 fullWidth
@@ -186,7 +219,14 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
                     );
                   }
                 }
-                slotProps={{ htmlInput: { min: 1, step: 1 } }}
+                slotProps={{
+                  htmlInput: {
+                    inputMode: "numeric",
+                    min: 1,
+                    step: 1,
+                    autoComplete: "off",
+                  },
+                }}
               />
               <IconButton
                 aria-label="Mahsulot qatorini o‘chirish"
@@ -238,7 +278,14 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
             }}
             sx={{ mb: 2 }}
             autoFocus
-            slotProps={{ htmlInput: { min: 1, step: 1 } }}
+            slotProps={{
+              htmlInput: {
+                inputMode: "numeric",
+                min: 1,
+                step: 1,
+                autoComplete: "off",
+              },
+            }}
           />
         )}
         <TextField
@@ -248,6 +295,7 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
           value={note}
           onChange={(event) => setNote(event.target.value)}
           sx={{ mb: 2 }}
+          autoComplete="off"
         />
         <TextField
           fullWidth
@@ -257,6 +305,32 @@ export default function DebtForm({ customer, onClose, onSubmit }) {
           onChange={(event) => setDueDate(event.target.value)}
           slotProps={{ inputLabel: { shrink: true } }}
         />
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mt: 2 }}>
+          <TextField
+            select
+            fullWidth
+            label="To‘lov rejasi"
+            value={installmentType}
+            onChange={(event) => setInstallmentType(event.target.value)}
+            slotProps={{ htmlInput: { "aria-label": "Bo‘lib to‘lash davri" } }}
+          >
+            <option value="none">Reja yo‘q</option>
+            <option value="weekly">Haftalik</option>
+            <option value="monthly">Oylik</option>
+          </TextField>
+          {installmentType !== "none" && (
+            <TextField
+              fullWidth
+              type="number"
+              label="Necha qismga"
+              value={installmentCount}
+              onChange={(event) => setInstallmentCount(event.target.value)}
+              slotProps={{
+                htmlInput: { inputMode: "numeric", min: 1, max: 60, step: 1 },
+              }}
+            />
+          )}
+        </Stack>
         {error && (
           <Alert severity="error" sx={{ mt: 2 }}>
             {error}

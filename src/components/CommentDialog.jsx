@@ -12,8 +12,8 @@ import {
 export default function CommentDialog({ open, debt, onClose, onSubmit }) {
   const [note, setNote] = useState(debt?.customerAcknowledgement?.note || "");
 
-  const submit = (confirmed) => {
-    onSubmit(confirmed, note);
+  const submit = (status) => {
+    onSubmit(status === "confirmed", note, status);
     onClose();
   };
 
@@ -31,6 +31,7 @@ export default function CommentDialog({ open, debt, onClose, onSubmit }) {
           label="Izoh (ixtiyoriy)"
           value={note}
           onChange={(event) => setNote(event.target.value)}
+          autoComplete="off"
         />
       </DialogContent>
       <DialogActions sx={{ p: 2, flexWrap: "wrap" }}>
@@ -38,13 +39,20 @@ export default function CommentDialog({ open, debt, onClose, onSubmit }) {
         <Button
           variant="outlined"
           disabled={!note.trim()}
-          onClick={() => submit(false)}
+          onClick={() => submit("comment")}
         >
           Izoh yuborish
         </Button>
         <Button
+          variant="outlined"
+          color="error"
+          onClick={() => submit("rejected")}
+        >
+          Rad etish
+        </Button>
+        <Button
           variant="contained"
-          onClick={() => submit(true)}
+          onClick={() => submit("confirmed")}
           color="secondary"
         >
           Tasdiqlayman / Ko‘rdim

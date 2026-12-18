@@ -1,3 +1,5 @@
+import { logError } from "./logger.js";
+
 export const STORAGE_KEYS = {
   shopName: "qora-daftar-shop-name",
   adminCredentials: "qora-daftar-admin-creds",
@@ -23,7 +25,7 @@ export function readLegacyStorageValue(key) {
   try {
     return localStorage.getItem(key);
   } catch (error) {
-    console.error(`Saqlangan "${key}" qiymatini o‘qib bo‘lmadi:`, error);
+    logError(error, { area: "storage-read", key });
     return null;
   }
 }
@@ -119,7 +121,7 @@ async function migrateLegacyValues() {
     try {
       await setState(key, JSON.parse(raw));
     } catch (error) {
-      console.error(`"${key}" eski JSON ma’lumoti ko‘chirilmadi:`, error);
+      logError(error, { area: "storage-migrate", key });
     }
   }
 

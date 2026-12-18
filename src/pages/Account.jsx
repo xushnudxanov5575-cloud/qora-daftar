@@ -14,6 +14,7 @@ import PhoneField from "../components/PhoneField";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
 import { api } from "../utils/storage";
 import { STORAGE_KEYS } from "../utils/storage";
+import { logError } from "../utils/logger.js";
 
 export default function Account({
   userProfile,
@@ -56,7 +57,7 @@ export default function Account({
       await api.set(STORAGE_KEYS.userProfile, updatedProfile);
       setUserProfile(updatedProfile);
     } catch (storageError) {
-      console.error("Profilni IndexedDB’da saqlashda xatolik:", storageError);
+      logError(storageError, { area: "account-profile-save" });
       setError("Profilni saqlab bo‘lmadi. Qayta urinib ko‘ring.");
       return;
     }
@@ -69,7 +70,7 @@ export default function Account({
       await api.delete(STORAGE_KEYS.userProfile);
       setUserProfile(null);
     } catch (storageError) {
-      console.error("Profilni IndexedDB’dan o‘chirishda xatolik:", storageError);
+      logError(storageError, { area: "account-profile-delete" });
       setError("Profilni tozalab bo‘lmadi. Qayta urinib ko‘ring.");
       return;
     }
@@ -147,6 +148,7 @@ export default function Account({
             setMessage("");
           }}
           sx={{ mb: 2 }}
+          autoComplete="name"
         />
 
         <PhoneField
@@ -169,6 +171,7 @@ export default function Account({
             setMessage("");
           }}
           sx={{ mb: 2 }}
+          autoComplete="off"
         />
 
         {error && (

@@ -39,6 +39,7 @@ language sql
 immutable
 strict
 parallel safe
+set search_path = ''
 as $$
   select case
     when length(digits) = 12 and left(digits, 3) = '998'
@@ -137,12 +138,12 @@ returns boolean
 language sql
 stable
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
   select exists (
     select 1
     from public.profiles
-    where id = auth.uid()
+    where id = (select auth.uid())
       and role = 'admin'
   );
 $$;
@@ -164,15 +165,19 @@ $$;
 create or replace function public.guard_customer_profile_update()
 returns trigger
 language plpgsql
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 begin
-  if auth.uid() is not null and not public.is_admin() then
-    if new.id is distinct from old.id
-      or new.role is distinct from old.role
-      or public.normalize_uz_phone(new.phone) is distinct from
-        public.normalize_uz_phone(old.phone) then
-      raise exception 'Mijoz rolini yoki tasdiqlangan telefonini o‘zgartira olmaydi'
+  if current_user not in ('postgres', 'service_role') then
+    if new.id is distinct from old.id or new.role is distinct from old.role then
+      raise exception 'Foydalanuvchi rolini faqat server tomoni o‘zgartirishi mumkin'
+        using errcode = '42501';
+    end if;
+
+    if not public.is_admin()
+       and public.normalize_uz_phone(new.phone) is distinct from
+         public.normalize_uz_phone(old.phone) then
+      raise exception 'Mijoz tasdiqlangan telefon raqamini o‘zgartira olmaydi'
         using errcode = '42501';
     end if;
   end if;
@@ -190,14 +195,15 @@ create or replace function public.create_customer_profile_for_auth_user()
 returns trigger
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   profile_phone text;
   profile_name text;
 begin
-  profile_phone := coalesce(new.phone, new.raw_user_meta_data ->> 'phone');
-  if public.normalize_uz_phone(profile_phone) is null then
+  profile_phone := new.phone;
+  if new.phone_confirmed_at is null
+     or public.normalize_uz_phone(profile_phone) is null then
     return new;
   end if;
 
@@ -215,7 +221,10 @@ begin
     profile_phone,
     nullif(btrim(new.raw_user_meta_data ->> 'address'), '')
   )
-  on conflict (id) do nothing;
+  on conflict (id) do update
+  set name = excluded.name,
+      phone = excluded.phone,
+      address = excluded.address;
 
   return new;
 end;
@@ -223,13 +232,14 @@ $$;
 
 drop trigger if exists create_customer_profile_after_auth_signup on auth.users;
 create trigger create_customer_profile_after_auth_signup
-after insert on auth.users
+after insert or update of phone, phone_confirmed_at on auth.users
 for each row execute function public.create_customer_profile_for_auth_user();
 
 create or replace function public.validate_payment_total()
 returns trigger
 language plpgsql
-set search_path = public, pg_temp
+security definer
+set search_path = ''
 as $$
 declare
   debt_total numeric(15, 0);
@@ -376,7 +386,7 @@ create or replace function public.update_debt_customer_feedback(
 returns void
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = ''
 as $$
 declare
   customer_phone text;
@@ -413,6 +423,71 @@ $$;
 revoke all on function public.update_debt_customer_feedback(uuid, boolean, text)
   from public;
 grant execute on function public.update_debt_customer_feedback(uuid, boolean, text)
+  to authenticated;
+
+create or replace function public.admin_update_debt(
+  p_debt_id uuid,
+  p_customer_name text,
+  p_customer_phone text,
+  p_total_amount numeric,
+  p_note text,
+  p_due_date date
+)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_paid_amount numeric(15, 0);
+begin
+  if not public.is_admin() then
+    raise exception 'Faqat admin bu amalni bajarishi mumkin'
+      using errcode = '42501';
+  end if;
+
+  if nullif(btrim(p_customer_name), '') is null
+     or public.normalize_uz_phone(p_customer_phone) is null
+     or p_total_amount <= 0
+     or p_total_amount <> trunc(p_total_amount)
+     or p_total_amount > 1000000000000 then
+    raise exception 'Qarz ma’lumotlari noto‘g‘ri'
+      using errcode = '23514';
+  end if;
+
+  perform 1
+  from public.debts
+  where id = p_debt_id
+  for update;
+
+  if not found then
+    raise exception 'Qarz yozuvi topilmadi'
+      using errcode = 'P0002';
+  end if;
+
+  select coalesce(sum(amount), 0)
+  into v_paid_amount
+  from public.payments
+  where debt_id = p_debt_id;
+
+  if p_total_amount < v_paid_amount then
+    raise exception 'Yangi qarz summasi qabul qilingan to‘lovlardan kam bo‘lolmaydi'
+      using errcode = '23514';
+  end if;
+
+  update public.debts
+  set customer_name = btrim(p_customer_name),
+      customer_phone = p_customer_phone,
+      total_amount = p_total_amount,
+      note = p_note,
+      due_date = p_due_date
+  where id = p_debt_id;
+end;
+$$;
+
+revoke all on function public.admin_update_debt(uuid, text, text, numeric, text, date)
+  from public;
+grant execute on function public.admin_update_debt(uuid, text, text, numeric, text, date)
   to authenticated;
 
 drop trigger if exists profiles_set_updated_at on public.profiles;
@@ -473,12 +548,6 @@ on public.profiles for select to authenticated
 using (id = auth.uid() or public.is_admin());
 
 drop policy if exists profiles_insert_customer_or_admin on public.profiles;
-create policy profiles_insert_customer_or_admin
-on public.profiles for insert to authenticated
-with check (
-  public.is_admin()
-  or (id = auth.uid() and role = 'customer')
-);
 
 drop policy if exists profiles_update_self_or_admin on public.profiles;
 create policy profiles_update_self_or_admin
@@ -592,10 +661,10 @@ using (public.is_admin())
 with check (public.is_admin());
 
 drop policy if exists audit_log_admin_all on public.audit_log;
-create policy audit_log_admin_all
-on public.audit_log for all to authenticated
-using (public.is_admin())
-with check (public.is_admin());
+drop policy if exists audit_log_admin_read on public.audit_log;
+create policy audit_log_admin_read
+on public.audit_log for select to authenticated
+using (public.is_admin());
 
 drop policy if exists settings_admin_all on public.settings;
 create policy settings_admin_all
@@ -603,8 +672,14 @@ on public.settings for all to authenticated
 using (public.is_admin())
 with check (public.is_admin());
 
-grant select, insert, update, delete
-on public.profiles, public.debts, public.payments, public.debt_items,
-   public.audit_log, public.settings
-to authenticated;
+revoke all on public.profiles, public.debts, public.payments,
+  public.debt_items, public.audit_log, public.settings
+  from anon, authenticated;
+
+grant select, update (name, address) on public.profiles to authenticated;
+grant select, insert, delete on public.debts to authenticated;
+grant select, insert, delete on public.payments to authenticated;
+grant select, insert, update, delete on public.debt_items to authenticated;
+grant select on public.audit_log to authenticated;
+grant select, insert, update, delete on public.settings to authenticated;
 grant select on public.debts_view to authenticated;

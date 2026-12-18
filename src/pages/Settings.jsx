@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router-dom";
 import * as XLSX from "xlsx";
 import {
@@ -23,6 +23,9 @@ import { saveSharedSettings } from "../lib/cloudState";
 import { getCustomerDebtSummaries } from "../utils/debtUtils";
 import { api, STORAGE_KEYS } from "../utils/storage";
 import { formatDate } from "../utils/formatters";
+import { adminCredentialsSchema } from "../utils/validation";
+import { logError } from "../utils/logger.js";
+import { logActivity } from "../utils/auditLog";
 
 export default function Settings({
   customers,
@@ -57,6 +60,24 @@ export default function Settings({
   const [credentialsSaving, setCredentialsSaving] = useState(false);
   const [auditEntries, setAuditEntries] = useState([]);
   const [auditError, setAuditError] = useState("");
+  const [mfaEnabled, setMfaEnabled] = useState(
+    Boolean(adminCredentials?.mfaEnabled)
+  );
+  const [trustRules, setTrustRules] = useState(
+    adminCredentials?.trustRules || {
+      attentionOverdueDays: 7,
+      attentionOverdueCount: 1,
+      riskyOverdueDays: 30,
+      riskyOverdueCount: 3,
+    }
+  );
+  const [sellerName, setSellerName] = useState("");
+  const [sellerLogin, setSellerLogin] = useState("");
+  const [sellerPassword, setSellerPassword] = useState("");
+  const [sellerError, setSellerError] = useState("");
+  const [auditActionFilter, setAuditActionFilter] = useState("");
+  const [auditActorFilter, setAuditActorFilter] = useState("");
+  const [auditDateFilter, setAuditDateFilter] = useState("");
 
   useEffect(() => {
     if (hash !== "#faoliyat-jurnali") return;
@@ -74,7 +95,7 @@ export default function Settings({
         if (!cancelled) setAuditEntries(Array.isArray(entries) ? entries : []);
       })
       .catch((error) => {
-        console.error("Faoliyat jurnalini o‘qishda xatolik:", error);
+        logError(error, { area: "audit-log-load" });
         if (!cancelled) setAuditError("Faoliyat jurnalini yuklab bo‘lmadi.");
       });
     return () => {
@@ -82,35 +103,45 @@ export default function Settings({
     };
   }, []);
 
+  const filteredAuditEntries = useMemo(() => {
+    const actionText = auditActionFilter.trim().toLowerCase();
+    const actorText = auditActorFilter.trim().toLowerCase();
+    return auditEntries.filter((entry) => {
+      const actionMatch =
+        !actionText ||
+        String(entry.action || "").toLowerCase().includes(actionText);
+      const actorMatch =
+        !actorText ||
+        String(entry.actor || "").toLowerCase().includes(actorText);
+      const dateMatch =
+        !auditDateFilter ||
+        String(entry.createdAt || "").slice(0, 10) === auditDateFilter;
+      return actionMatch && actorMatch && dateMatch;
+    });
+  }, [auditEntries, auditActionFilter, auditActorFilter, auditDateFilter]);
+
   const handleSaveShopName = () => {
     const clean = (shopNameDirty ? tempShopName : shopName).trim() || "Qora Daftar";
     setShopName(clean);
     setShopNameDirty(false);
     saveSharedSettings({ shopName: clean, adminCredentials }).catch((error) => {
-      console.error("Umumiy do‘kon sozlamalarini saqlashda xatolik:", error);
+      logError(error, { area: "shop-settings-save" });
     });
     setSavedAlert(true);
     setTimeout(() => setSavedAlert(false), 3000);
   };
 
   const handleSaveAdminCredentials = async () => {
-    const cleanLogin = (
-      adminLoginDirty ? newAdminLogin : adminCredentials?.login || "admin"
-    ).trim();
-    const cleanPass = newAdminPassword.trim();
-
-    if (!cleanLogin || cleanPass.length < 8) {
-      setCredError("Login bo‘sh bo‘lmasin, parol esa kamida 8 ta belgidan iborat bo‘lsin");
+    const validation = adminCredentialsSchema.safeParse({
+      login: adminLoginDirty ? newAdminLogin : adminCredentials?.login || "admin",
+      password: newAdminPassword,
+      confirmPassword: confirmAdminPassword,
+    });
+    if (!validation.success) {
+      setCredError(validation.error.issues[0]?.message);
       return;
     }
-    if (cleanPass === "admin123") {
-      setCredError("Standart admin parolidan boshqa parol tanlang");
-      return;
-    }
-    if (cleanPass !== confirmAdminPassword.trim()) {
-      setCredError("Yangi parollar mos kelmadi");
-      return;
-    }
+    const { login: cleanLogin, password: cleanPass } = validation.data;
 
     setCredentialsSaving(true);
     try {
@@ -118,6 +149,8 @@ export default function Settings({
         ...adminCredentials,
         login: cleanLogin,
         passwordHash: await encodeSecret(cleanPass),
+        mfaEnabled,
+        trustRules,
       };
       delete updated.password;
       (onUpdateAdminCredentials || setAdminCredentials)(updated);
@@ -125,17 +158,78 @@ export default function Settings({
       setNewAdminPassword("");
       setConfirmAdminPassword("");
       saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
-        console.error("Umumiy admin sozlamalarini saqlashda xatolik:", error);
+        logError(error, { area: "admin-settings-save" });
       });
+      void logActivity(
+        "Admin kirish sozlamalari o‘zgartirildi",
+        { login: cleanLogin, mfaEnabled: Boolean(mfaEnabled) },
+        "Admin"
+      );
       setCredError("");
       setCredSaved(true);
       setTimeout(() => setCredSaved(false), 3000);
     } catch (error) {
-      console.error("Admin parolini xeshlashda xatolik:", error);
+      logError(error, { area: "admin-password-hash" });
       setCredError("Parolni xavfsiz saqlab bo‘lmadi. Qayta urinib ko‘ring.");
     } finally {
       setCredentialsSaving(false);
     }
+  };
+
+  const handleAddSeller = async () => {
+    const name = sellerName.trim();
+    const login = sellerLogin.trim();
+    if (name.length < 2 || login.length < 2 || sellerPassword.length < 8) {
+      setSellerError("Xodim ismi, logini va kamida 8 belgi parolini kiriting.");
+      return;
+    }
+    const sellers = Array.isArray(adminCredentials?.sellers)
+      ? adminCredentials.sellers
+      : [];
+    if (sellers.some((seller) => String(seller.login).toLowerCase() === login.toLowerCase())) {
+      setSellerError("Bu seller loginidan foydalanilgan.");
+      return;
+    }
+    try {
+      const updated = {
+        ...adminCredentials,
+        sellers: [
+          ...sellers,
+          {
+            id: `seller-${Date.now()}`,
+            name,
+            login,
+            passwordHash: await encodeSecret(sellerPassword),
+            role: "seller",
+          },
+        ],
+      };
+      (onUpdateAdminCredentials || setAdminCredentials)(updated);
+      saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
+        logError(error, { area: "seller-settings-save" });
+      });
+      void logActivity("Seller qo‘shildi", { sellerName: name, sellerLogin: login }, "Admin");
+      setSellerName("");
+      setSellerLogin("");
+      setSellerPassword("");
+      setSellerError("");
+    } catch (error) {
+      logError(error, { area: "seller-password-hash" });
+      setSellerError("Seller akkauntini saqlab bo‘lmadi.");
+    }
+  };
+
+  const handleRemoveSeller = (sellerId) => {
+    if (!window.confirm("Bu seller akkauntini o‘chirishni tasdiqlaysizmi?")) return;
+    const sellers = (adminCredentials?.sellers || []).filter(
+      (seller) => seller.id !== sellerId
+    );
+    const updated = { ...adminCredentials, sellers };
+    (onUpdateAdminCredentials || setAdminCredentials)(updated);
+    saveSharedSettings({ shopName, adminCredentials: updated }).catch((error) => {
+      logError(error, { area: "seller-settings-remove" });
+    });
+    void logActivity("Seller o‘chirildi", { sellerId }, "Admin");
   };
 
   const exportBackup = () => {
@@ -282,6 +376,7 @@ export default function Settings({
               setNewAdminLogin(e.target.value);
               setAdminLoginDirty(true);
             }}
+            autoComplete="username"
           />
           <TextField
             fullWidth
@@ -289,6 +384,7 @@ export default function Settings({
             label="Yangi admin parol (kamida 8 ta belgi)"
             value={newAdminPassword}
             onChange={(e) => setNewAdminPassword(e.target.value)}
+            autoComplete="new-password"
           />
           <TextField
             fullWidth
@@ -296,7 +392,79 @@ export default function Settings({
             label="Yangi parolni takrorlang"
             value={confirmAdminPassword}
             onChange={(e) => setConfirmAdminPassword(e.target.value)}
+            autoComplete="new-password"
           />
+          <FormControlLabel
+            control={
+              <Switch
+                checked={mfaEnabled}
+                onChange={(event) => setMfaEnabled(event.target.checked)}
+              />
+            }
+            label="Admin uchun ikki bosqichli tasdiq (Supabase TOTP)"
+          />
+          {mfaEnabled && (
+            <Alert severity="info">
+              Yoqilganda admin kirishida Supabase MFA faktori talab qilinadi.
+              Supabase Auth loyihasida TOTP providerini faollashtirishni unutmang.
+            </Alert>
+          )}
+          <Divider />
+          <Typography fontWeight={800}>Ishonch reytingi qoidalari</Typography>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
+            <TextField
+              type="number"
+              label="Diqqat: kechikish kunlari"
+              value={trustRules.attentionOverdueDays}
+              onChange={(event) =>
+                setTrustRules((previous) => ({
+                  ...previous,
+                  attentionOverdueDays: Number(event.target.value) || 0,
+                }))
+              }
+              fullWidth
+              inputProps={{ inputMode: "numeric", min: 0 }}
+            />
+            <TextField
+              type="number"
+              label="Diqqat: kechikishlar soni"
+              value={trustRules.attentionOverdueCount}
+              onChange={(event) =>
+                setTrustRules((previous) => ({
+                  ...previous,
+                  attentionOverdueCount: Number(event.target.value) || 0,
+                }))
+              }
+              fullWidth
+              inputProps={{ inputMode: "numeric", min: 0 }}
+            />
+            <TextField
+              type="number"
+              label="Xavfli: kunlar"
+              value={trustRules.riskyOverdueDays}
+              onChange={(event) =>
+                setTrustRules((previous) => ({
+                  ...previous,
+                  riskyOverdueDays: Number(event.target.value) || 0,
+                }))
+              }
+              fullWidth
+              inputProps={{ inputMode: "numeric", min: 0 }}
+            />
+            <TextField
+              type="number"
+              label="Xavfli: soni"
+              value={trustRules.riskyOverdueCount}
+              onChange={(event) =>
+                setTrustRules((previous) => ({
+                  ...previous,
+                  riskyOverdueCount: Number(event.target.value) || 0,
+                }))
+              }
+              fullWidth
+              inputProps={{ inputMode: "numeric", min: 0 }}
+            />
+          </Stack>
           <Button
             variant="contained"
             onClick={handleSaveAdminCredentials}
@@ -325,6 +493,59 @@ export default function Settings({
         )}
       </Paper>
 
+      <Paper sx={{ p: { xs: 1.75, md: 2.5 }, mb: 2 }}>
+        <Typography variant="h6" sx={{ mb: 2 }}>
+          Xodimlar — Seller
+        </Typography>
+        <Stack spacing={1.5}>
+          <TextField
+            fullWidth
+            label="Xodim ismi"
+            value={sellerName}
+            onChange={(event) => setSellerName(event.target.value)}
+            autoComplete="name"
+          />
+          <TextField
+            fullWidth
+            label="Seller login"
+            value={sellerLogin}
+            onChange={(event) => setSellerLogin(event.target.value)}
+            autoComplete="username"
+          />
+          <TextField
+            fullWidth
+            type="password"
+            label="Seller paroli (kamida 8 belgi)"
+            value={sellerPassword}
+            onChange={(event) => setSellerPassword(event.target.value)}
+            autoComplete="new-password"
+          />
+          {sellerError && <Alert severity="error">{sellerError}</Alert>}
+          <Button variant="contained" onClick={handleAddSeller} sx={{ alignSelf: "flex-start" }}>
+            Seller qo‘shish
+          </Button>
+          {(adminCredentials?.sellers || []).map((seller) => (
+            <Stack
+              key={seller.id}
+              direction="row"
+              spacing={1}
+              sx={{ justifyContent: "space-between", alignItems: "center" }}
+            >
+              <Typography>
+                {seller.name} · {seller.login}
+              </Typography>
+              <Button
+                size="small"
+                color="error"
+                onClick={() => handleRemoveSeller(seller.id)}
+              >
+                O‘chirish
+              </Button>
+            </Stack>
+          ))}
+        </Stack>
+      </Paper>
+
       {/* Do'kon nomi */}
       <Paper sx={{ p: { xs: 1.75, md: 2.5 }, mb: 2 }}>
         <Typography variant="h6" color="text.primary" sx={{ mb: 2 }}>
@@ -340,6 +561,7 @@ export default function Settings({
               setTempShopName(e.target.value);
               setShopNameDirty(true);
             }}
+            autoComplete="organization"
           />
           <Button
             variant="contained"
@@ -422,11 +644,44 @@ export default function Settings({
           Admin va mijoz amallari qurilmada saqlanadi; oxirgi 500 ta yozuv ko‘rsatiladi.
         </Typography>
         {auditError && <Alert severity="error">{auditError}</Alert>}
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ mb: 2 }}>
+          <TextField
+            size="small"
+            label="Amal turi"
+            value={auditActionFilter}
+            onChange={(event) => setAuditActionFilter(event.target.value)}
+            fullWidth
+            inputProps={{ "aria-label": "Amal turi bo‘yicha jurnalni filterlash" }}
+          />
+          <TextField
+            size="small"
+            label="Foydalanuvchi"
+            value={auditActorFilter}
+            onChange={(event) => setAuditActorFilter(event.target.value)}
+            fullWidth
+            inputProps={{ "aria-label": "Foydalanuvchi bo‘yicha jurnalni filterlash" }}
+          />
+          <TextField
+            size="small"
+            label="Sana"
+            type="date"
+            value={auditDateFilter}
+            onChange={(event) => setAuditDateFilter(event.target.value)}
+            fullWidth
+            slotProps={{ inputLabel: { shrink: true } }}
+            inputProps={{ "aria-label": "Sana bo‘yicha jurnalni filterlash" }}
+          />
+        </Stack>
         {!auditError && auditEntries.length === 0 && (
           <Typography color="text.secondary">Hozircha jurnal yozuvlari yo‘q.</Typography>
         )}
+        {!auditError && auditEntries.length > 0 && filteredAuditEntries.length === 0 && (
+          <Typography color="text.secondary">
+            Tanlangan filtrlar bo‘yicha jurnal yozuvi topilmadi.
+          </Typography>
+        )}
         <Stack spacing={1}>
-          {auditEntries.map((entry) => (
+          {filteredAuditEntries.map((entry) => (
             <Box
               key={entry.id}
               sx={{ p: 1.25, borderRadius: 2, bgcolor: "action.hover" }}

@@ -29,6 +29,13 @@ const customerMenuItems = [
   { label: "Qarzlarim", path: "/portal", icon: <ReceiptLongOutlinedIcon /> },
 ];
 
+const sellerMenuItems = [
+  { label: "Bosh sahifa", path: "/", icon: <HomeOutlinedIcon /> },
+  { label: "Qarzlar", path: "/#qarzlar", icon: <ReceiptLongOutlinedIcon />, badge: "count" },
+  { label: "Mijozlar", path: "/customers", icon: <GroupsOutlinedIcon /> },
+  { label: "Hisobotlar", path: "/analytics", icon: <BarChartOutlinedIcon /> },
+];
+
 export default function Sidebar({
   customers = [],
   shopName = "Qora Daftar",
@@ -39,7 +46,12 @@ export default function Sidebar({
   const navigate = useNavigate();
 
   const isAdmin = authUser?.role === "admin";
-  const menuItems = isAdmin ? adminMenuItems : customerMenuItems;
+  const isSeller = authUser?.role === "seller";
+  const menuItems = isAdmin
+    ? adminMenuItems
+    : isSeller
+      ? sellerMenuItems
+      : customerMenuItems;
 
   const activeDebtorsCount = customers.filter(
     (c) => Number(c.debt || 0) > 0
@@ -79,7 +91,7 @@ export default function Sidebar({
         >
           <Chip
             size="small"
-            label={isAdmin ? "ADMIN" : "MIJOZ"}
+            label={isAdmin ? "ADMIN" : isSeller ? "SELLER" : "MIJOZ"}
             sx={{
               fontWeight: 800,
               fontSize: 11,

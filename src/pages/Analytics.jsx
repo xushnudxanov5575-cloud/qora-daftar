@@ -13,9 +13,11 @@ import {
   Chip,
   LinearProgress,
   Stack,
+  Button,
 } from "@mui/material";
-import { formatMoney } from "../utils/formatters";
+import { formatMoney, getTodayISODate } from "../utils/formatters";
 import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
+import * as XLSX from "xlsx";
 
 export default function Analytics({ customers }) {
   const navigate = useNavigate();
@@ -78,6 +80,29 @@ export default function Analytics({ customers }) {
         .filter(isDebtOverdue)
         .map((debt) => ({ customer, debt }))
     );
+    const todayKey = getTodayISODate();
+    const todayTransactions = allTransactions.filter(
+      (item) => String(item.date || "").slice(0, 10) === todayKey
+    );
+    const todayGiven = todayTransactions
+      .filter((item) => item.type === "debt")
+      .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const todayPaid = todayTransactions
+      .filter((item) => item.type === "payment")
+      .reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+    const todayByMethod = ["cash", "card", "transfer"].reduce(
+      (totals, method) => ({
+        ...totals,
+        [method]: todayTransactions
+          .filter(
+            (item) =>
+              item.type === "payment" &&
+              (item.paymentMethod || "cash") === method
+          )
+          .reduce((sum, item) => sum + (Number(item.amount) || 0), 0),
+      }),
+      {}
+    );
 
     return {
       totalGivenDebt,
@@ -87,8 +112,34 @@ export default function Analytics({ customers }) {
       recentTransactions,
       monthly,
       overdueDebts,
+      today: {
+        given: todayGiven,
+        paid: todayPaid,
+        cashBox: todayPaid,
+        byMethod: todayByMethod,
+      },
     };
   }, [customers, now]);
+
+  const exportTodayReport = () => {
+    const rows = [
+      { "Ko‘rsatkich": "Bugun berilgan qarzlar", "Summa": stats.today.given },
+      { "Ko‘rsatkich": "Bugun qabul qilingan to‘lovlar", "Summa": stats.today.paid },
+      { "Ko‘rsatkich": "Naqd", "Summa": stats.today.byMethod.cash },
+      { "Ko‘rsatkich": "Karta", "Summa": stats.today.byMethod.card },
+      { "Ko‘rsatkich": "O‘tkazma", "Summa": stats.today.byMethod.transfer },
+    ];
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      workbook,
+      XLSX.utils.json_to_sheet(rows),
+      "Bugungi hisobot"
+    );
+    XLSX.writeFile(
+      workbook,
+      `kassa-${getTodayISODate()}.xlsx`
+    );
+  };
 
   return (
     <Box sx={{ p: 0 }}>
@@ -98,6 +149,26 @@ export default function Analytics({ customers }) {
       <Typography color="text.secondary" sx={{ mb: 3 }}>
         Do‘koningizdagi barcha qarz va to‘lovlar bo‘yicha umumiy ko‘rsatkichlar
       </Typography>
+      <Paper sx={{ p: { xs: 1.5, sm: 2.5 }, mb: 2 }}>
+        <Typography variant="h6" fontWeight={800} sx={{ mb: 1 }}>
+          Bugungi kassa hisobot — {getTodayISODate()}
+        </Typography>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 2 }}>
+          <Chip color="warning" label={`Berilgan: ${formatMoney(stats.today.given)}`} />
+          <Chip color="success" label={`To‘lovlar: ${formatMoney(stats.today.paid)}`} />
+          <Chip label={`Naqd: ${formatMoney(stats.today.byMethod.cash)}`} />
+          <Chip label={`Karta: ${formatMoney(stats.today.byMethod.card)}`} />
+          <Chip label={`O‘tkazma: ${formatMoney(stats.today.byMethod.transfer)}`} />
+        </Stack>
+        <Stack direction="row" spacing={1}>
+          <Button variant="contained" onClick={exportTodayReport}>
+            Excel eksport
+          </Button>
+          <Button variant="outlined" onClick={() => window.print()}>
+            Chop etish
+          </Button>
+        </Stack>
+      </Paper>
 
       {/* 3 ta asosiy karta */}
       <Box

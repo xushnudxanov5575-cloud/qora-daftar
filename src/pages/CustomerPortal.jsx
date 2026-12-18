@@ -30,8 +30,9 @@ import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined
 import {
   extractUzLocalDigits,
   formatUzPhoneInput,
-  isValidUzPhone,
 } from "../utils/textHelpers";
+import { customerProfileSchema } from "../utils/validation";
+import { logError } from "../utils/logger.js";
 import {
   getCustomerDebtSummaries,
   getCustomerTotalPaid,
@@ -132,22 +133,17 @@ export default function CustomerPortal({
   }, [matchedCustomer, historyFilter]);
 
   const handleSaveProfile = async () => {
-    const cleanName = editName.trim();
-    const cleanPhone = formatUzPhoneInput(editPhone);
-    const cleanPass = editPassword.trim();
-
-    if (!cleanName || !cleanPhone) {
-      setProfileError("Ism va telefon raqami bo‘sh bo‘lmasligi kerak");
+    const validation = customerProfileSchema.safeParse({
+      name: editName,
+      phone: editPhone,
+      password: editPassword,
+    });
+    if (!validation.success) {
+      setProfileError(validation.error.issues[0]?.message);
       return;
     }
-    if (!isValidUzPhone(cleanPhone)) {
-      setProfileError("Telefon raqamini to‘liq kiriting (9 ta raqam)");
-      return;
-    }
-    if (cleanPass && cleanPass.length < 8) {
-      setProfileError("Parol kamida 8 ta belgidan iborat bo‘lishi kerak");
-      return;
-    }
+    const { name: cleanName, phone: cleanPhone, password: cleanPass } =
+      validation.data;
 
     let saved;
     try {
@@ -159,7 +155,7 @@ export default function CustomerPortal({
         password: cleanPass,
       });
     } catch (error) {
-      console.error("Profilni saqlashda xatolik:", error);
+      logError(error, { area: "customer-profile-save" });
       setProfileError("Profilni saqlab bo‘lmadi. Qayta urinib ko‘ring.");
       return;
     }
@@ -187,11 +183,12 @@ export default function CustomerPortal({
     setChatInput("");
   };
 
-  const submitDebtAcknowledgement = (debt, confirmed, note) => {
+  const submitDebtAcknowledgement = (debt, confirmed, note, status = confirmed ? "confirmed" : "comment") => {
     if (!matchedCustomer || debt.isLegacyBalance || !onAcknowledgeDebt) return;
     onAcknowledgeDebt(matchedCustomer.id, debt.id, {
       confirmed,
       note,
+      status,
     });
   };
 
@@ -407,6 +404,12 @@ export default function CustomerPortal({
                             {acknowledgement?.confirmed && (
                               <Chip size="small" color="info" label="Ko‘rdim deb tasdiqlangan" />
                             )}
+                            {acknowledgement?.status === "rejected" && (
+                              <Chip size="small" color="error" label="Qarzni rad etgan" />
+                            )}
+                            {acknowledgement?.status === "comment" && (
+                              <Chip size="small" color="warning" label="Izoh yuborilgan" />
+                            )}
                           </Stack>
                         </Stack>
 
@@ -493,6 +496,20 @@ export default function CustomerPortal({
                                   onClick={() => submitDebtAcknowledgement(debt, true, "")}
                                 >
                                   Tasdiqlash
+                                </Button>
+                                <Button
+                                  variant="outlined"
+                                  color="error"
+                                  onClick={() =>
+                                    submitDebtAcknowledgement(
+                                      debt,
+                                      false,
+                                      "",
+                                      "rejected"
+                                    )
+                                  }
+                                >
+                                  Rad etish
                                 </Button>
                                 <Button
                                   variant="outlined"
@@ -705,6 +722,7 @@ export default function CustomerPortal({
               placeholder="Adminga xabar yozing..."
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
+              autoComplete="off"
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
@@ -738,6 +756,7 @@ export default function CustomerPortal({
             label="Ism va familiya"
             value={editName}
             onChange={(e) => setEditName(e.target.value)}
+            autoComplete="name"
             sx={{ mb: 2 }}
           />
 
@@ -753,6 +772,7 @@ export default function CustomerPortal({
             label="Manzil"
             value={editAddress}
             onChange={(e) => setEditAddress(e.target.value)}
+            autoComplete="street-address"
             sx={{ mb: 2 }}
           />
 
@@ -762,6 +782,7 @@ export default function CustomerPortal({
             label="Kirish paroli"
             value={editPassword}
             onChange={(e) => setEditPassword(e.target.value)}
+            autoComplete="new-password"
             sx={{ mb: 2 }}
           />
 
@@ -791,8 +812,8 @@ export default function CustomerPortal({
         open={Boolean(commentDebt)}
         debt={commentDebt}
         onClose={() => setCommentDebt(null)}
-        onSubmit={(confirmed, note) =>
-          submitDebtAcknowledgement(commentDebt, confirmed, note)
+        onSubmit={(confirmed, note, status) =>
+          submitDebtAcknowledgement(commentDebt, confirmed, note, status)
         }
       />
       <ReceiptDialog

@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from "react-router-dom";
 import {
   ThemeProvider,
   CssBaseline,
@@ -9,19 +17,19 @@ import {
   Box,
   CircularProgress,
   Typography,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  TextField,
+  List,
+  ListItemButton,
+  ListItemText,
 } from "@mui/material";
 
 import { createAppTheme } from "./theme";
-import EntryGate from "./pages/EntryGate";
 import Sidebar from "./components/Sidebar";
 import ResponsiveLayout from "./components/ResponsiveLayout";
-import Dashboard from "./pages/Dashboard";
-import Customers from "./pages/Customers";
-import Profiles from "./pages/Profiles";
-import CustomerProfile from "./pages/CustomerProfile";
-import CustomerPortal from "./pages/CustomerPortal";
-import Analytics from "./pages/Analytics";
-import Settings from "./pages/Settings";
+import { logError } from "./utils/logger.js";
 import {
   encodeSecret,
   extractUzLocalDigits,
@@ -34,14 +42,44 @@ import {
 import { mergeAccountsIntoCustomers } from "./utils/customerUtils";
 import useDebtStore, { DebtStoreProvider } from "./hooks/useDebtStore";
 import { api, STORAGE_KEYS } from "./utils/storage";
-import { getTodayISODate } from "./utils/formatters";
-import { parsePositiveAmount } from "./utils/validation";
+import { formatMoney, getTodayISODate } from "./utils/formatters";
+import {
+  customerDetailsSchema,
+  customerProfileSchema,
+  parsePositiveAmount,
+} from "./utils/validation";
 import { logActivity } from "./utils/auditLog";
 import {
   loadCloudState,
   saveCloudState,
   subscribeCloudState,
 } from "./lib/cloudState";
+
+const EntryGate = lazy(() => import("./pages/EntryGate.jsx"));
+const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
+const Customers = lazy(() => import("./pages/Customers.jsx"));
+const Profiles = lazy(() => import("./pages/Profiles.jsx"));
+const CustomerProfile = lazy(() => import("./pages/CustomerProfile.jsx"));
+const CustomerPortal = lazy(() => import("./pages/CustomerPortal.jsx"));
+const Analytics = lazy(() => import("./pages/Analytics.jsx"));
+const Settings = lazy(() => import("./pages/Settings.jsx"));
+
+function RouteLoadingFallback() {
+  return (
+    <Box
+      sx={{
+        minHeight: 220,
+        display: "grid",
+        placeContent: "center",
+        justifyItems: "center",
+        gap: 2,
+      }}
+    >
+      <CircularProgress color="success" />
+      <Typography color="text.secondary">Sahifa yuklanmoqda...</Typography>
+    </Box>
+  );
+}
 
 const initialCustomers = [
   {
@@ -121,6 +159,7 @@ function normalizeAdminCredentials(credentials) {
 }
 
 function AppContent() {
+  const navigate = useNavigate();
   const [shopName, setShopName] = useState("Qora Daftar");
   const [adminCredentials, setAdminCredentials] = useState(defaultAdminCredentials);
   const [customerAccounts, setCustomerAccounts] = useState([]);
@@ -136,6 +175,8 @@ function AppContent() {
   });
   const [undoDeleteSnapshot, setUndoDeleteSnapshot] = useState(null);
   const [undoSnackbarKey, setUndoSnackbarKey] = useState(0);
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [commandQuery, setCommandQuery] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -175,7 +216,7 @@ function AppContent() {
         if (typeof savedDarkMode === "boolean") setDarkMode(savedDarkMode);
         setStorageReady(true);
       } catch (error) {
-        console.error("IndexedDB ma’lumotlarini yuklashda xatolik:", error);
+        logError(error, { area: "storage-load" });
         if (!cancelled) setStorageError(error.message || "Ma’lumotlarni yuklab bo‘lmadi");
       }
     };
@@ -190,7 +231,7 @@ function AppContent() {
     (key, value, label) => {
       if (!storageReady) return;
       api.set(key, value).catch((error) => {
-        console.error(`${label} IndexedDB’da saqlanmadi:`, error);
+        logError(error, { area: "storage-save", label });
         setToast({
           open: true,
           message: `${label} saqlanmadi. Ma’lumot yo‘qolmasligi uchun sahifani yopmang.`,
@@ -214,7 +255,7 @@ function AppContent() {
     if (authUser) persistState(STORAGE_KEYS.authUser, authUser, "Kirish sessiyasi");
     else if (storageReady) {
       api.delete(STORAGE_KEYS.authUser).catch((error) => {
-        console.error("Kirish sessiyasini o‘chirib bo‘lmadi:", error);
+        logError(error, { area: "session-clear" });
       });
     }
   }, [authUser, persistState, storageReady]);
@@ -234,7 +275,85 @@ function AppContent() {
     setToast({ open: true, message, severity });
   };
 
+  useEffect(() => {
+    const handleShortcut = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setCommandOpen(true);
+      }
+      if (
+        event.key === "/" &&
+        !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)
+      ) {
+        event.preventDefault();
+        navigate("/");
+        window.setTimeout(() => {
+          document
+            .querySelector('[placeholder="Ism yoki telefon bo‘yicha qidiring..."]')
+            ?.focus();
+        }, 150);
+      }
+    };
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, [navigate]);
+
+  useEffect(() => {
+    if (authUser?.role !== "admin") return;
+
+    let timeoutId;
+    const inactivityLimit = 30 * 60 * 1000;
+    const resetTimer = () => {
+      window.clearTimeout(timeoutId);
+      timeoutId = window.setTimeout(() => {
+        setAuthUser(null);
+        setToast({
+          open: true,
+          message: "30 daqiqa harakatsizlik tufayli admin sessiyasi tugadi.",
+          severity: "warning",
+        });
+      }, inactivityLimit);
+    };
+    const activityEvents = ["pointerdown", "keydown", "touchstart", "mousemove"];
+    activityEvents.forEach((eventName) =>
+      window.addEventListener(eventName, resetTimer, { passive: true })
+    );
+    resetTimer();
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      activityEvents.forEach((eventName) =>
+        window.removeEventListener(eventName, resetTimer)
+      );
+    };
+  }, [authUser?.role]);
+
   const { customers, setCustomers, storeReady, storeError } = useDebtStore();
+  const commandResults = useMemo(() => {
+    const query = commandQuery.trim().toLowerCase();
+    const pages = [
+      { label: "Bosh sahifa", path: "/" },
+      { label: "Mijozlar", path: "/customers" },
+      { label: "Hisobotlar", path: "/analytics" },
+      { label: "Sozlamalar", path: "/settings" },
+    ];
+    const customerResults = customers
+      .filter((customer) =>
+        !query ||
+        `${customer.name || ""} ${customer.phone || ""}`
+          .toLowerCase()
+          .includes(query)
+      )
+      .slice(0, 6)
+      .map((customer) => ({
+        label: `${customer.name} · ${customer.phone}`,
+        path: `/customers/${customer.id}`,
+      }));
+    return [
+      ...pages.filter((item) => !query || item.label.toLowerCase().includes(query)),
+      ...customerResults,
+    ].slice(0, 10);
+  }, [commandQuery, customers]);
 
   const [cloudReady, setCloudReady] = useState(false);
   const applyingCloudUpdate = useRef(false);
@@ -268,7 +387,7 @@ function AppContent() {
           );
         }
       } catch (error) {
-        console.error("Bulut ma’lumotlarini yuklashda xatolik:", error);
+        logError(error, { area: "cloud-load" });
       } finally {
         if (!cancelled) {
           setCloudReady(true);
@@ -297,7 +416,7 @@ function AppContent() {
         messages,
         updatedAt: new Date().toISOString(),
       }).catch((error) => {
-        console.error("Bulut ma’lumotlarini saqlashda xatolik:", error);
+        logError(error, { area: "cloud-save" });
       });
     }, 700);
 
@@ -371,10 +490,15 @@ function AppContent() {
   };
 
   const handleRegisterCustomer = (newAccount) => {
-    const formattedPhone =
-      formatUzPhoneInput(newAccount.phone) || newAccount.phone;
+    const validation = customerDetailsSchema.safeParse(newAccount);
+    if (!validation.success) {
+      notify(validation.error.issues[0]?.message || "Mijoz ma’lumotlari noto‘g‘ri", "error");
+      return;
+    }
+    const formattedPhone = validation.data.phone;
     const accountWithFormattedPhone = {
       ...newAccount,
+      name: validation.data.name,
       phone: formattedPhone,
     };
 
@@ -398,13 +522,18 @@ function AppContent() {
   };
 
   const handleUpdateCustomerAccount = async (updatedAccount) => {
-    const formattedPhone =
-      formatUzPhoneInput(updatedAccount.phone) || updatedAccount.phone;
-    const newPhoneDigits = normalizeUzPhoneDigits(updatedAccount.phone);
-    if (!newPhoneDigits) {
-      notify("Telefon raqamini to‘liq kiriting (9 ta raqam)", "error");
+    const validation = customerProfileSchema.safeParse({
+      name: updatedAccount.name,
+      phone: updatedAccount.phone,
+      password: updatedAccount.password || "",
+    });
+    if (!validation.success) {
+      notify(validation.error.issues[0]?.message || "Profil ma’lumotlari noto‘g‘ri", "error");
       return false;
     }
+    const { name, phone: formattedPhone, password: cleanPassword } =
+      validation.data;
+    const newPhoneDigits = normalizeUzPhoneDigits(formattedPhone);
 
     const previousAccount = customerAccounts.find(
       (acc) => acc.id === updatedAccount.id
@@ -428,13 +557,9 @@ function AppContent() {
       return false;
     }
 
-    const cleanPassword = String(updatedAccount.password || "").trim();
-    if (cleanPassword && cleanPassword.length < 8) {
-      notify("Parol kamida 8 ta belgidan iborat bo‘lishi kerak", "error");
-      return false;
-    }
     const normalizedAccount = {
       ...updatedAccount,
+      name,
       phone: formattedPhone,
       passwordHash: cleanPassword
         ? await encodeSecret(cleanPassword)
@@ -472,20 +597,20 @@ function AppContent() {
   };
 
   const addCustomer = (customerData) => {
-    const phoneDigits = normalizeUzPhoneDigits(customerData.phone);
-    if (!phoneDigits) {
-      notify("Telefon raqamini to‘liq kiriting (9 ta raqam)", "error");
+    const validation = customerDetailsSchema.safeParse(customerData);
+    if (!validation.success) {
+      notify(validation.error.issues[0]?.message || "Mijoz ma’lumotlari noto‘g‘ri", "error");
       return false;
     }
-    if (hasDuplicateUzPhone(customers, customerData.phone)) {
+    if (hasDuplicateUzPhone(customers, validation.data.phone)) {
       notify("Bu telefon raqami oldin ro‘yxatga olingan", "error");
       return false;
     }
 
     const newCustomer = {
       id: Date.now(),
-      name: customerData.name,
-      phone: formatUzPhoneInput(customerData.phone) || customerData.phone,
+      name: validation.data.name,
+      phone: validation.data.phone,
       debt: 0,
       history: [],
     };
@@ -500,12 +625,12 @@ function AppContent() {
   };
 
   const editCustomer = (customerId, updatedData) => {
-    const phoneDigits = normalizeUzPhoneDigits(updatedData.phone);
-    if (!phoneDigits) {
-      notify("Telefon raqamini to‘liq kiriting (9 ta raqam)", "error");
+    const validation = customerDetailsSchema.safeParse(updatedData);
+    if (!validation.success) {
+      notify(validation.error.issues[0]?.message || "Mijoz ma’lumotlari noto‘g‘ri", "error");
       return false;
     }
-    if (hasDuplicateUzPhone(customers, updatedData.phone, customerId)) {
+    if (hasDuplicateUzPhone(customers, validation.data.phone, customerId)) {
       notify("Bu telefon raqami boshqa mijozda mavjud", "error");
       return false;
     }
@@ -515,12 +640,25 @@ function AppContent() {
         customer.id === customerId
           ? {
               ...customer,
-              name: updatedData.name,
-              phone: formatUzPhoneInput(updatedData.phone) || updatedData.phone,
+              name: validation.data.name,
+              phone: validation.data.phone,
             }
           : customer
       )
     );
+    setMessages((previous) => [
+      {
+        id: `debt-notification-${newDebt.id}`,
+        customerId,
+        customerPhoneDigits: extractUzLocalDigits(customer.phone || ""),
+        sender: "system",
+        type: "debt_notification",
+        text: `Yangi qarz qo‘shildi: ${debtData.productName || "Qo‘shimcha qarz"} — ${formatUzPhoneInput(customer.phone) || customer.phone} uchun ${formatMoney(amount)}.`,
+        unread: true,
+        date: getTodayISODate(),
+      },
+      ...(Array.isArray(previous) ? previous : []).slice(0, 99),
+    ]);
     notify("Qarzdor ma’lumotlari yangilandi");
     void logActivity(
       "Mijoz ma’lumotlari tahrirlandi",
@@ -531,6 +669,10 @@ function AppContent() {
   };
 
   const deleteCustomer = (customerIds) => {
+    if (authUser?.role === "seller") {
+      notify("Seller roli mijoz yoki qarzni o‘chira olmaydi", "error");
+      return false;
+    }
     const requestedIds = new Set(
       (Array.isArray(customerIds) ? customerIds : [customerIds]).map(String)
     );
@@ -753,6 +895,17 @@ function AppContent() {
       notify("Mijozning jami qarzi 1 trillion so‘mdan oshmasligi kerak", "error");
       return false;
     }
+    const projectedDebt = Number(customer.debt || 0) + amount;
+    const creditLimit = Number(customer.creditLimit || 0);
+    if (
+      creditLimit > 0 &&
+      projectedDebt > creditLimit &&
+      !customer.creditLimitOverride &&
+      !debtData.creditLimitOverride
+    ) {
+      notify("Kredit limiti oshib ketdi. Admin tasdig‘i talab qilinadi.", "error");
+      return false;
+    }
     const newDebt = {
       id: Date.now() + Math.random(),
       type: "debt",
@@ -766,6 +919,12 @@ function AppContent() {
       quantity: debtData.quantity || null,
       note: debtData.note || "",
       dueDate: debtData.dueDate || null,
+      installmentType: debtData.installmentType || "none",
+      installmentCount: debtData.installmentCount || null,
+      installmentPlan: Array.isArray(debtData.installmentPlan)
+        ? debtData.installmentPlan
+        : [],
+      creditLimitOverride: Boolean(debtData.creditLimitOverride),
       date: getTodayISODate(),
     };
 
@@ -792,7 +951,7 @@ function AppContent() {
     return true;
   };
 
-  const acknowledgeDebt = (customerId, debtId, { confirmed, note }) => {
+  const acknowledgeDebt = (customerId, debtId, { confirmed, note, status = confirmed ? "confirmed" : "comment" }) => {
     setCustomers((previous) =>
       previous.map((customer) =>
         String(customer.id) === String(customerId)
@@ -804,6 +963,7 @@ function AppContent() {
                       ...item,
                       customerAcknowledgement: {
                         confirmed: Boolean(confirmed),
+                        status,
                         note: String(note || "").trim(),
                         date: getTodayISODate(),
                       },
@@ -814,13 +974,60 @@ function AppContent() {
           : customer
       )
     );
-    notify("Tasdiq va izoh admin paneliga yuborildi");
+    notify(
+      status === "rejected"
+        ? "Mijoz qarzni rad etdi"
+        : status === "confirmed"
+          ? "Mijoz qarzni tasdiqladi"
+          : "Izoh admin paneliga yuborildi"
+    );
     void logActivity(
       "Mijoz qarzni tasdiqladi yoki izoh qoldirdi",
-      { customerId: String(customerId), debtId: String(debtId) },
+      { customerId: String(customerId), debtId: String(debtId), status },
       authUser?.name
     );
   };
+
+  const renderCommandDialog = () => (
+    <Dialog
+      open={commandOpen}
+      onClose={() => setCommandOpen(false)}
+      fullWidth
+      maxWidth="sm"
+    >
+      <DialogTitle fontWeight={800}>Tezkor buyruqlar</DialogTitle>
+      <DialogContent>
+        <TextField
+          autoFocus
+          fullWidth
+          label="Mijoz, qarz yoki sahifa qidiring"
+          value={commandQuery}
+          onChange={(event) => setCommandQuery(event.target.value)}
+          sx={{ mb: 1.5 }}
+          inputProps={{ "aria-label": "Tezkor buyruq qidiruvi" }}
+        />
+        <List disablePadding>
+          {commandResults.map((item) => (
+            <ListItemButton
+              key={`${item.path}-${item.label}`}
+              onClick={() => {
+                setCommandOpen(false);
+                setCommandQuery("");
+                navigate(item.path);
+              }}
+            >
+              <ListItemText primary={item.label} />
+            </ListItemButton>
+          ))}
+          {commandResults.length === 0 && (
+            <Typography color="text.secondary" sx={{ p: 1.5 }}>
+              Natija topilmadi
+            </Typography>
+          )}
+        </List>
+      </DialogContent>
+    </Dialog>
+  );
 
   const renderToast = () => (
     <>
@@ -903,31 +1110,35 @@ function AppContent() {
     return (
       <ThemeProvider theme={appTheme}>
         <CssBaseline />
-        <EntryGate
-          shopName={shopName}
-          customerAccounts={customerAccounts}
-          onRegisterCustomer={handleRegisterCustomer}
-          onLoginCustomer={(account) => {
-            const safeAccount = { ...account };
-            delete safeAccount.passwordHash;
-            delete safeAccount.password;
-            setAuthUser(safeAccount);
-            notify(`Xush kelibsiz, ${account.name}!`);
-          }}
-          onLoginAdmin={(adminProfile) => {
-            setAuthUser(adminProfile);
-            notify("Admin paneliga xush kelibsiz!");
-          }}
-          adminCredentials={adminCredentials}
-          onUpdateAdminCredentials={updateAdminCredentials}
-          onMigrateCustomerPassword={migrateCustomerPassword}
-        />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <EntryGate
+            shopName={shopName}
+            customerAccounts={customerAccounts}
+            onRegisterCustomer={handleRegisterCustomer}
+            onLoginCustomer={(account) => {
+              const safeAccount = { ...account };
+              delete safeAccount.passwordHash;
+              delete safeAccount.password;
+              setAuthUser(safeAccount);
+              notify(`Xush kelibsiz, ${account.name}!`);
+            }}
+            onLoginAdmin={(adminProfile) => {
+              setAuthUser(adminProfile);
+              notify("Admin paneliga xush kelibsiz!");
+            }}
+            adminCredentials={adminCredentials}
+            onUpdateAdminCredentials={updateAdminCredentials}
+            onMigrateCustomerPassword={migrateCustomerPassword}
+          />
+        </Suspense>
+        {renderCommandDialog()}
         {renderToast()}
       </ThemeProvider>
     );
   }
 
   const isAdmin = authUser.role === "admin";
+  const canOperateAdmin = isAdmin || authUser.role === "seller";
 
   return (
     <ThemeProvider theme={appTheme}>
@@ -945,7 +1156,8 @@ function AppContent() {
             />
           }
         >
-          {isAdmin ? (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            {canOperateAdmin ? (
               <Routes>
                 <Route
                   path="/"
@@ -1002,6 +1214,7 @@ function AppContent() {
                       onNotify={notify}
                       shopName={shopName}
                       actorName={authUser?.name || "Admin"}
+                      trustRules={adminCredentials?.trustRules}
                     />
                   }
                 />
@@ -1014,6 +1227,7 @@ function AppContent() {
                 <Route
                   path="/settings"
                   element={
+                    isAdmin ? (
                     <Settings
                       customers={customers}
                       setCustomers={setCustomers}
@@ -1029,12 +1243,15 @@ function AppContent() {
                       darkMode={darkMode}
                       setDarkMode={setDarkMode}
                     />
+                    ) : (
+                      <Navigate to="/" replace />
+                    )
                   }
                 />
 
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
-          ) : (
+            ) : (
               <Routes>
                 <Route
                   path="/portal"
@@ -1053,9 +1270,11 @@ function AppContent() {
                 />
                 <Route path="*" element={<Navigate to="/portal" replace />} />
               </Routes>
-          )}
+            )}
+          </Suspense>
         </ResponsiveLayout>
       </BrowserRouter>
+      {renderCommandDialog()}
       {renderToast()}
     </ThemeProvider>
   );

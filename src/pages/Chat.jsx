@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
 import { api, STORAGE_KEYS } from "../utils/storage";
+import { logError } from "../utils/logger.js";
 
 const initialMessages = [
   {
@@ -64,7 +65,7 @@ export default function Chat({
           setStorageReady(true);
         }
       } catch (error) {
-        console.error("Chat tarixini IndexedDB’dan yuklashda xatolik:", error);
+        logError(error, { area: "chat-history-load" });
         if (!cancelled) {
           setStorageError("Chat tarixini yuklab bo‘lmadi.");
           setStorageReady(true);
@@ -80,7 +81,7 @@ export default function Chat({
   useEffect(() => {
     if (!storageReady || storageError) return;
     api.set(STORAGE_KEYS.adminChat, messages).catch((error) => {
-      console.error("Chat tarixini IndexedDB’da saqlashda xatolik:", error);
+      logError(error, { area: "chat-history-save" });
       setStorageError("Chat tarixini saqlab bo‘lmadi.");
     });
   }, [messages, storageError, storageReady]);
@@ -424,6 +425,7 @@ export default function Chat({
               placeholder="Buyruq yozing... Masalan: Qarz: Ali Valiyev, 100000"
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              autoComplete="off"
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();

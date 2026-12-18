@@ -24,6 +24,14 @@ npm run lint
 npm run build
 ```
 
+## Hosting xavfsizligi
+
+`vercel.json` va `netlify.toml` SPA yo‘naltirish hamda CSP, `X-Frame-Options`,
+`X-Content-Type-Options`, `Referrer-Policy` va `Permissions-Policy`
+sarlavhalarini sozlaydi. Supabase standart `*.supabase.co` domeni
+`connect-src`-д зөвшөөрөгдсөн. Өөр Supabase домэйн ашиглавал CSP-ийн
+`connect-src` утгыг тухайн домэйнд тохируулж шинэчилнэ.
+
 ## Asosiy imkoniyatlar
 
 - Mijozlar va qarzdorlar ro‘yxatini boshqarish

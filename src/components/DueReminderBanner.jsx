@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Alert, Box, Button, Stack, Typography } from "@mui/material";
 import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
+import { logError } from "../utils/logger.js";
 
 export default function DueReminderBanner({ customers = [] }) {
   const [copyState, setCopyState] = useState("idle");
@@ -50,7 +51,7 @@ export default function DueReminderBanner({ customers = [] }) {
       setCopyState("copied");
       globalThis.setTimeout(() => setCopyState("idle"), 2000);
     } catch (error) {
-      console.error("Eslatma matnini nusxalashda xatolik:", error);
+      logError(error, { area: "reminder-copy" });
       setCopyState("error");
     }
   };

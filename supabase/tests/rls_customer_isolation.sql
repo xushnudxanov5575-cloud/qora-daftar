@@ -68,7 +68,16 @@ values
 );
 
 insert into public.payments (debt_id, amount)
-values (current_setting('qora_test.debt_b')::uuid, 25);
+values
+  (current_setting('qora_test.debt_a')::uuid, 10),
+  (current_setting('qora_test.debt_b')::uuid, 25);
+
+insert into public.audit_log (actor_id, action, details)
+values (
+  current_setting('qora_test.user_a')::uuid,
+  'rls.test',
+  '{"scope":"isolation"}'::jsonb
+);
 
 do $$
 declare
@@ -108,15 +117,18 @@ declare
   visible_debts integer;
   visible_payments integer;
   visible_view_rows integer;
-  affected_rows integer;
   update_rejected boolean := false;
   profile_change_rejected boolean := false;
+  profile_insert_rejected boolean := false;
 begin
   select count(*) into visible_debts from public.debts;
   select count(*) into visible_payments from public.payments;
   select count(*) into visible_view_rows from public.debts_view;
 
-  if visible_debts <> 1 or visible_payments <> 0 or visible_view_rows <> 1 then
+  if visible_debts <> 1
+     or visible_payments <> 1
+     or visible_view_rows <> 1
+     or (select count(*) from public.audit_log) <> 0 then
     raise exception 'Customer A ko‘rinish doirasi noto‘g‘ri';
   end if;
 
@@ -136,17 +148,24 @@ begin
     raise exception 'Mijoz o‘z qarzi uchun tasdiq yoki izohni yangilay olmadi';
   end if;
 
-  update public.debts
-  set customer_comment = 'ruxsatsiz'
-  where id = current_setting('qora_test.debt_b')::uuid;
-  get diagnostics affected_rows = row_count;
-  if affected_rows <> 0 then
+  begin
+    perform public.update_debt_customer_feedback(
+      current_setting('qora_test.debt_b')::uuid,
+      true,
+      'Ruxsat bo‘lmasligi kerak'
+    );
+  exception
+    when insufficient_privilege then
+      update_rejected := true;
+  end;
+  if not update_rejected then
     raise exception 'Customer A mijoz B qarzini yangiladi';
   end if;
 
+  update_rejected := false;
   begin
     update public.debts
-    set total_amount = 101
+    set customer_comment = 'RPC talab qilinadi'
     where id = current_setting('qora_test.debt_a')::uuid;
   exception
     when insufficient_privilege then
@@ -169,6 +188,22 @@ begin
 
   if not profile_change_rejected then
     raise exception 'Customer A profil roli yoki telefonini o‘zgartira oldi';
+  end if;
+
+  begin
+    insert into public.profiles (id, role, name, phone)
+    values (
+      auth.uid(),
+      'customer',
+      'Soxta profil',
+      '+998 90 000 00 02'
+    );
+  exception
+    when insufficient_privilege then
+      profile_insert_rejected := true;
+  end;
+  if not profile_insert_rejected then
+    raise exception 'Customer A boshqa telefon bilan profil yaratdi';
   end if;
 end;
 $$;

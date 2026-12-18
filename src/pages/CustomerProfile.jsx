@@ -15,6 +15,7 @@ import {
   Alert,
   Divider,
   Snackbar,
+  Chip,
 } from "@mui/material";
 
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -35,8 +36,10 @@ import {
   getCustomerDebtSummaries,
 } from "../utils/debtUtils";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
-import { parsePositiveAmount } from "../utils/validation";
+import { validatePaymentAmount } from "../utils/validation";
 import { logActivity } from "../utils/auditLog";
+import { logError } from "../utils/logger.js";
+import { getTrustRating } from "../utils/businessUtils";
 
 function getLedgerSignature(customer) {
   return JSON.stringify({
@@ -60,6 +63,7 @@ export default function CustomerProfile({
   onNotify,
   shopName = "Qora Daftar",
   actorName = "Admin",
+  trustRules,
 }) {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -110,28 +114,45 @@ export default function CustomerProfile({
 
   const debtSummaries = getCustomerDebtSummaries(customer);
   const debtTotals = getCustomerDebtTotals(customer);
+  const today = getTodayISODate();
+  const overdueDebts = debtSummaries.filter(
+    (debt) =>
+      debt.remainingAmount > 0 &&
+      debt.dueDate &&
+      String(debt.dueDate) < today
+  );
+  const overdueDays = overdueDebts.reduce((maximum, debt) => {
+    const due = new Date(`${debt.dueDate}T12:00:00`);
+    const now = new Date(`${today}T12:00:00`);
+    if (!Number.isFinite(due.getTime())) return maximum;
+    return Math.max(
+      maximum,
+      Math.floor((now.getTime() - due.getTime()) / (24 * 60 * 60 * 1000))
+    );
+  }, 0);
+  const trustRating = getTrustRating({
+    overdueCount: overdueDebts.length,
+    overdueDays,
+    rules: trustRules,
+  });
   const handleAddDebt = (debtData) => {
-    addDebt(customer.id, debtData);
+    const added = addDebt(customer.id, debtData);
+    if (added === false) return;
     onNotify?.(
       `${customer.name} hisobiga ${formatMoney(debtData.amount)} qarz qo‘shildi`
     );
   };
 
-  const handlePayment = (numericPay, paymentNote) => {
-    const safeAmount = parsePositiveAmount(numericPay);
-    if (!safeAmount) {
-      return "To‘lov summasi musbat butun va 1 trillion so‘mdan oshmagan bo‘lishi kerak";
-    }
+  const handlePayment = (numericPay, paymentNote, paymentMethod = "cash") => {
     const targetDebt = payingDebt
       ? debtSummaries.find((item) => String(item.id) === String(payingDebt.id))
       : null;
     const availableAmount = targetDebt
       ? Math.min(targetDebt.remainingAmount, Number(customer.debt || 0))
       : Number(customer.debt || 0);
-
-    if (safeAmount > availableAmount) {
-      return "To‘lov summasi qolgan qarzdan katta bo‘lmasligi kerak";
-    }
+    const validation = validatePaymentAmount(numericPay, availableAmount);
+    if (!validation.success) return validation.error;
+    const safeAmount = validation.amount;
 
     const paymentDate = getTodayISODate();
     const paymentEntries = [];
@@ -152,6 +173,7 @@ export default function CustomerProfile({
         amount: part,
         date: paymentDate,
         debtId: debt.id,
+        paymentMethod,
       });
       if (!debt.isLegacyBalance) {
         paidByDebt.set(
@@ -201,7 +223,7 @@ export default function CustomerProfile({
     onNotify?.(`${customer.name} dan ${formatMoney(safeAmount)} to‘lov qabul qilindi`);
     void logActivity(
       "To‘lov qabul qilindi",
-      { customerName: customer.name, amount: safeAmount },
+      { customerName: customer.name, amount: safeAmount, paymentMethod },
       actorName
     );
     setPayOpen(false);
@@ -374,7 +396,7 @@ export default function CustomerProfile({
       await navigator.clipboard.writeText(reminderText);
       onNotify?.("Eslatma matni nusxalandi");
     } catch (error) {
-      console.error("Eslatma matnini nusxalashda xatolik:", error);
+      logError(error, { area: "customer-reminder-copy" });
       onNotify?.("Eslatmani nusxalab bo‘lmadi. Brauzer ruxsatini tekshiring.", "error");
     }
   };
@@ -420,6 +442,18 @@ export default function CustomerProfile({
             <Typography sx={{ mt: 0.5, color: "rgba(255,255,255,0.85)" }}>
               {formatUzPhoneInput(customer.phone) || customer.phone}
             </Typography>
+            <Chip
+              size="small"
+              label={`Ishonch: ${trustRating}`}
+              color={
+                trustRating === "Xavfli"
+                  ? "error"
+                  : trustRating === "Diqqat"
+                    ? "warning"
+                    : "success"
+              }
+              sx={{ mt: 1.25, fontWeight: 800 }}
+            />
 
             <Typography sx={{ mt: 2, color: "rgba(255,255,255,0.75)" }}>
               Jami qolgan qarzi
@@ -604,6 +638,7 @@ export default function CustomerProfile({
             placeholder={`${customer.name} ga xabar yozing...`}
             value={chatText}
             onChange={(e) => setChatText(e.target.value)}
+            autoComplete="off"
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
