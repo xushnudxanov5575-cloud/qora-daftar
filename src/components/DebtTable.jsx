@@ -24,7 +24,7 @@ import SearchIcon from "@mui/icons-material/Search";
 import EditIcon from "@mui/icons-material/Edit";
 import DeleteIcon from "@mui/icons-material/Delete";
 import AddIcon from "@mui/icons-material/Add";
-import * as XLSX from "xlsx";
+import * as XLSX from "@e965/xlsx";
 
 import {
   extractUzLocalDigits,

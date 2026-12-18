@@ -17,7 +17,7 @@ import {
 } from "@mui/material";
 import { formatMoney, getTodayISODate } from "../utils/formatters";
 import { getCustomerDebtSummaries, isDebtOverdue } from "../utils/debtUtils";
-import * as XLSX from "xlsx";
+import * as XLSX from "@e965/xlsx";
 
 export default function Analytics({ customers }) {
   const navigate = useNavigate();
