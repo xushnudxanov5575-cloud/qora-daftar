@@ -91,7 +91,7 @@ export default function ResponsiveLayout({
                 size="small"
                 label="ADMIN"
                 sx={{
-                  bgcolor: "secondary.main",
+                  bgcolor: "success.main",
                   color: "common.white",
                   fontWeight: 800,
                 }}

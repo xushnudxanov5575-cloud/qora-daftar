@@ -180,11 +180,12 @@ export default function Sidebar({
             fontWeight: 700,
             borderRadius: 2,
             minHeight: 44,
-            color: "white",
-            borderColor: "rgba(255,255,255,0.28)",
+            color: "#FFFFFF",
+            borderColor: "#EF4444",
+            bgcolor: "#DC2626",
             "&:hover": {
-              bgcolor: "rgba(255,255,255,0.1)",
-              borderColor: "white",
+              bgcolor: "#B91C1C",
+              borderColor: "#F87171",
             },
           }}
         >

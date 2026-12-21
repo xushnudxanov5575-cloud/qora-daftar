@@ -4,44 +4,44 @@ export function createAppTheme(mode = "light") {
   const darkMode = mode === "dark";
   const colors = darkMode
     ? {
-        primary: "#173c2f",
-        secondary: "#3d8b5e",
+        primary: "#0F3D2E",
+        secondary: "#22C55E",
         warning: "#b45309",
-        error: "#b42318",
-        successLight: "#1e3b2b",
-        successDark: "#a7e0b7",
+        error: "#DC2626",
+        successLight: "#173328",
+        successDark: "#86EFAC",
         warningLight: "#493014",
         warningDark: "#f7d99a",
-        errorLight: "#451f1e",
-        errorDark: "#f2aaaa",
-        background: "#101a15",
-        paper: "#17251d",
-        divider: "#2b3f34",
-        subtleDivider: "#22352b",
-        text: "#e6efe9",
-        secondaryText: "#b5c5bb",
-        inputBorder: "#52675b",
-        neutral: "#22352b",
+        errorLight: "#451A1A",
+        errorDark: "#FCA5A5",
+        background: "#0B1411",
+        paper: "#111C17",
+        divider: "#26352E",
+        subtleDivider: "#1D2C25",
+        text: "#E6ECE8",
+        secondaryText: "#A3B1A8",
+        inputBorder: "#52675B",
+        neutral: "#1D2C25",
       }
     : {
-        primary: "#173c2f",
-        secondary: "#1e5b3d",
+        primary: "#0F3D2E",
+        secondary: "#16A34A",
         warning: "#b45309",
-        error: "#b42318",
-        successLight: "#dcf1e4",
-        successDark: "#14532d",
+        error: "#DC2626",
+        successLight: "#DCFCE7",
+        successDark: "#15803D",
         warningLight: "#fdecc8",
         warningDark: "#7a3a05",
-        errorLight: "#fde0e0",
-        errorDark: "#8a1c1c",
-        background: "#f4f7f5",
+        errorLight: "#FEE2E2",
+        errorDark: "#991B1B",
+        background: "#F1F5F9",
         paper: "#ffffff",
-        divider: "#dce6e0",
-        subtleDivider: "#eef3f0",
-        text: "#173c2f",
-        secondaryText: "#4b5f55",
-        inputBorder: "#c5d3cb",
-        neutral: "#eef3f0",
+        divider: "#DCE5DF",
+        subtleDivider: "#EEF3F0",
+        text: "#0F172A",
+        secondaryText: "#64748B",
+        inputBorder: "#CBD5E1",
+        neutral: "#EEF2F6",
       };
 
   return createTheme({
@@ -68,10 +68,10 @@ export function createAppTheme(mode = "light") {
         contrastText: "#ffffff",
       },
       success: {
-        main: colors.successDark,
+        main: darkMode ? "#22C55E" : "#16A34A",
         light: colors.successLight,
         dark: colors.successDark,
-        contrastText: colors.successDark,
+        contrastText: "#FFFFFF",
       },
       info: {
         main: darkMode ? "#afc8b8" : "#173c2f",
@@ -165,6 +165,12 @@ export function createAppTheme(mode = "light") {
           "::selection": {
             backgroundColor: darkMode ? "#315d43" : "#dcf1e4",
           },
+          ".MuiInputLabel-root": {
+            color: colors.secondaryText,
+          },
+          ".MuiInputLabel-root.Mui-focused": {
+            color: darkMode ? "#86EFAC" : "#15803D",
+          },
         },
       },
       MuiContainer: {
@@ -256,15 +262,28 @@ export function createAppTheme(mode = "light") {
           root: {
             minHeight: 44,
             borderRadius: 8,
+            backgroundColor: darkMode ? colors.paper : "#FFFFFF",
             "& .MuiOutlinedInput-notchedOutline": {
               borderColor: colors.inputBorder,
             },
             "&:hover .MuiOutlinedInput-notchedOutline": {
-              borderColor: darkMode ? "#91aa9a" : "#4b5f55",
+              borderColor: darkMode ? "#91AA9A" : "#94A3B8",
             },
             "&.Mui-focused .MuiOutlinedInput-notchedOutline": {
-              borderColor: darkMode ? "#75c795" : "#1e5b3d",
+              borderColor: darkMode ? "#22C55E" : "#16A34A",
               borderWidth: 2,
+            },
+            "&.Mui-focused": {
+              boxShadow: darkMode
+                ? "0 0 0 3px rgba(34,197,94,0.12)"
+                : "0 0 0 3px rgba(22,163,74,0.10)",
+            },
+            "& .MuiInputBase-input": {
+              color: colors.text,
+            },
+            "& .MuiInputBase-input::placeholder": {
+              color: colors.secondaryText,
+              opacity: 1,
             },
           },
         },
