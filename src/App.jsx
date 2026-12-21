@@ -481,12 +481,32 @@ function AppContent() {
       customerName,
       sender,
       text,
+      unread: true,
       time: new Date().toLocaleTimeString("uz-UZ", {
         hour: "2-digit",
         minute: "2-digit",
       }),
     };
     setMessages((prev) => [...prev, newMsg]);
+  };
+
+  const handleMarkThreadRead = (customerId, readerRole = "admin") => {
+    const incomingSender = readerRole === "customer" ? "admin" : "customer";
+    setMessages((previous) =>
+      {
+        let changed = false;
+        const next = previous.map((message) => {
+          if (
+            customerId &&
+            String(message.customerId || "") !== String(customerId)
+          ) return message;
+          if (message.sender !== incomingSender || !message.unread) return message;
+          changed = true;
+          return { ...message, unread: false };
+        });
+        return changed ? next : previous;
+      }
+    );
   };
 
   const handleRegisterCustomer = (newAccount) => {
@@ -1146,6 +1166,8 @@ function AppContent() {
         <ResponsiveLayout
           title={shopName}
           authUser={authUser}
+          messages={messages}
+          onMarkThreadRead={handleMarkThreadRead}
           sidebarContent={
             <Sidebar
               customers={customers}
@@ -1210,6 +1232,7 @@ function AppContent() {
                       addDebt={addDebt}
                       messages={messages}
                       onSendMessage={handleSendDirectMessage}
+                      onMarkThreadRead={handleMarkThreadRead}
                       onNotify={notify}
                       shopName={shopName}
                       actorName={authUser?.name || "Admin"}
@@ -1261,6 +1284,7 @@ function AppContent() {
                       customers={customers}
                       messages={messages}
                       onSendMessage={handleSendDirectMessage}
+                      onMarkThreadRead={handleMarkThreadRead}
                       onAcknowledgeDebt={acknowledgeDebt}
                       onLogout={() => setAuthUser(null)}
                       shopName={shopName}

@@ -60,6 +60,7 @@ export default function CustomerProfile({
   addDebt,
   messages = [],
   onSendMessage,
+  onMarkThreadRead,
   onNotify,
   shopName = "Qora Daftar",
   actorName = "Admin",
@@ -96,6 +97,10 @@ export default function CustomerProfile({
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [threadMessages.length]);
+
+  useEffect(() => {
+    if (customer?.id) onMarkThreadRead?.(customer.id, "admin");
+  }, [customer?.id, onMarkThreadRead]);
 
   if (!customer) {
     return (

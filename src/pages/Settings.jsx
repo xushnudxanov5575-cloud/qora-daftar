@@ -13,6 +13,7 @@ import {
   FormControlLabel,
   Switch,
 } from "@mui/material";
+import PasswordField from "../components/PasswordField";
 
 import BackupIcon from "@mui/icons-material/Backup";
 import RestoreIcon from "@mui/icons-material/Restore";
@@ -378,17 +379,15 @@ export default function Settings({
             }}
             autoComplete="username"
           />
-          <TextField
+          <PasswordField
             fullWidth
-            type="password"
             label="Yangi admin parol (kamida 8 ta belgi)"
             value={newAdminPassword}
             onChange={(e) => setNewAdminPassword(e.target.value)}
             autoComplete="new-password"
           />
-          <TextField
+          <PasswordField
             fullWidth
-            type="password"
             label="Yangi parolni takrorlang"
             value={confirmAdminPassword}
             onChange={(e) => setConfirmAdminPassword(e.target.value)}
@@ -512,9 +511,8 @@ export default function Settings({
             onChange={(event) => setSellerLogin(event.target.value)}
             autoComplete="username"
           />
-          <TextField
+          <PasswordField
             fullWidth
-            type="password"
             label="Seller paroli (kamida 8 belgi)"
             value={sellerPassword}
             onChange={(event) => setSellerPassword(event.target.value)}

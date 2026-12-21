@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
   Box,
   Typography,
@@ -20,6 +21,7 @@ import {
   BottomNavigationAction,
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
+import PasswordField from "../components/PasswordField";
 import CommentDialog from "../components/CommentDialog";
 import DueReminderBanner from "../components/DueReminderBanner";
 import ReceiptDialog from "../components/ReceiptDialog";
@@ -47,10 +49,12 @@ export default function CustomerPortal({
   customers,
   messages = [],
   onSendMessage,
+  onMarkThreadRead,
   onAcknowledgeDebt,
   onLogout,
   shopName = "Qora Daftar",
 }) {
+  const location = useLocation();
   const [activeTab, setActiveTab] = useState("debts"); // "debts" | "chat" | "profile"
   const [historyFilter, setHistoryFilter] = useState("all");
 
@@ -77,6 +81,14 @@ export default function CustomerPortal({
       ) || null
     );
   }, [customers, userPhoneDigits]);
+
+  useEffect(() => {
+    if (location.hash === "#chat") setActiveTab("chat");
+  }, [location.hash]);
+
+  useEffect(() => {
+    if (activeTab === "chat") onMarkThreadRead?.(matchedCustomer?.id || authUser?.id, "customer");
+  }, [activeTab, matchedCustomer?.id, authUser?.id, onMarkThreadRead]);
 
   const myMessages = useMemo(() => {
     return messages.filter(
@@ -776,9 +788,8 @@ export default function CustomerPortal({
             sx={{ mb: 2 }}
           />
 
-          <TextField
+          <PasswordField
             fullWidth
-            type="password"
             label="Kirish paroli"
             value={editPassword}
             onChange={(e) => setEditPassword(e.target.value)}

@@ -2,15 +2,21 @@ import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
   AppBar,
+  Badge,
   BottomNavigation,
   BottomNavigationAction,
   Box,
   Button,
   Chip,
   Drawer,
+  IconButton,
+  Menu,
+  MenuItem,
+  ListItemText,
   Toolbar,
   Typography,
 } from "@mui/material";
+import NotificationsNoneOutlinedIcon from "@mui/icons-material/NotificationsNoneOutlined";
 import MenuIcon from "@mui/icons-material/Menu";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
@@ -32,13 +38,75 @@ export default function ResponsiveLayout({
   sidebarContent,
   topRightAction,
   authUser,
+  messages = [],
+  onMarkThreadRead,
   children,
 }) {
   const { isSmallScreen } = useMediaScreen();
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [notificationAnchor, setNotificationAnchor] = useState(null);
   const isAdmin = authUser?.role === "admin";
+  const isSeller = authUser?.role === "seller";
+  const isCustomer = authUser?.role === "customer";
+
+  const unreadItems = (() => {
+    if (isAdmin || isSeller) {
+      const byCustomer = new Map();
+      messages.forEach((message) => {
+        if (message.sender !== "customer" || message.unread !== true) return;
+        const key = String(message.customerId || message.customerPhoneDigits || "");
+        if (!key) return;
+        const current = byCustomer.get(key) || {
+          customerId: message.customerId,
+          customerName: message.customerName || "Mijoz",
+          count: 0,
+        };
+        current.count += 1;
+        byCustomer.set(key, current);
+      });
+      return Array.from(byCustomer.values());
+    }
+
+    if (isCustomer) {
+      const unreadCount = messages.filter(
+        (message) =>
+          message.sender === "admin" &&
+          message.unread === true &&
+          (
+            String(message.customerPhoneDigits || "") ===
+              String(authUser.phoneDigits || authUser.phone?.replace(/\D/g, "").slice(-9) || "") ||
+            String(message.customerId || "") === String(authUser.id || "")
+          )
+      ).length;
+      return unreadCount
+        ? [{
+            customerId: authUser.id,
+            customerName: "Admin",
+            count: unreadCount,
+          }]
+        : [];
+    }
+
+    return [];
+  })();
+  const unreadCount = unreadItems.reduce((sum, item) => sum + item.count, 0);
+
+  const openNotifications = (event) => setNotificationAnchor(event.currentTarget);
+  const closeNotifications = () => setNotificationAnchor(null);
+
+  const handleNotificationClick = (item) => {
+    closeNotifications();
+    onMarkThreadRead?.(item.customerId, isCustomer ? "customer" : "admin");
+    if (isCustomer) {
+      navigate("/portal#chat");
+    } else if (item.customerId) {
+      navigate(`/customers/${item.customerId}`);
+    } else {
+      navigate("/profiles");
+    }
+  };
 
   const activeNavigation = location.pathname === "/"
     ? adminNavigation[0].path
@@ -66,6 +134,43 @@ export default function ResponsiveLayout({
         overflowX: "clip",
       }}
     >
+      {((!isSmallScreen) || (isSmallScreen && !isAdmin)) && (
+        <Box sx={{ position: "fixed", top: 16, right: 16, zIndex: 1300 }}>
+          <IconButton
+            aria-label="Bildirishnomalar"
+            onClick={openNotifications}
+            sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider" }}
+          >
+            <Badge badgeContent={unreadCount} color="error">
+              <NotificationsNoneOutlinedIcon />
+            </Badge>
+          </IconButton>
+        </Box>
+      )}
+      <Menu
+        anchorEl={notificationAnchor}
+        open={Boolean(notificationAnchor)}
+        onClose={closeNotifications}
+        slotProps={{ paper: { sx: { width: "min(360px, calc(100vw - 32px))", maxHeight: 420 } } }}
+      >
+        {unreadItems.length === 0 ? (
+          <MenuItem disabled>
+            <ListItemText primary="Yangi xabar yo‘q" />
+          </MenuItem>
+        ) : unreadItems.map((item) => (
+          <MenuItem
+            key={String(item.customerId || item.customerName)}
+            onClick={() => handleNotificationClick(item)}
+            sx={{ py: 1.25 }}
+          >
+            <ListItemText
+              primary={isCustomer ? "Sizga yangi xabar keldi" : "Yangi xabar keldi"}
+              secondary={`${item.customerName} · ${item.count} ta o‘qilmagan`}
+              slotProps={{ primary: { fontWeight: 800 } }}
+            />
+          </MenuItem>
+        ))}
+      </Menu>
       {isSmallScreen && isAdmin && (
         <AppBar
           position="fixed"
@@ -106,6 +211,15 @@ export default function ResponsiveLayout({
             >
               Menyu
             </Button>
+            <IconButton
+              color="inherit"
+              aria-label="Bildirishnomalar"
+              onClick={openNotifications}
+            >
+              <Badge badgeContent={unreadCount} color="error">
+                <NotificationsNoneOutlinedIcon />
+              </Badge>
+            </IconButton>
             {topRightAction}
           </Toolbar>
         </AppBar>

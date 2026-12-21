@@ -15,6 +15,7 @@ import {
   DialogActions,
 } from "@mui/material";
 import PhoneField from "../components/PhoneField";
+import PasswordField from "../components/PasswordField";
 import {
   encodeSecret,
   extractUzLocalDigits,
@@ -435,7 +436,7 @@ export default function EntryGate({
           </Typography>
         </Box>
 
-        <Stack direction="row" spacing={1.5} sx={{ mb: 3 }}>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 3 }}>
           <Button
             fullWidth
             variant={roleTab === "customer" ? "contained" : "outlined"}
@@ -448,7 +449,9 @@ export default function EntryGate({
               borderColor: "success.main",
               color: roleTab === "customer" ? "success.contrastText" : "text.primary",
               "&:hover": {
-                bgcolor: roleTab === "customer" ? "success.dark" : "success.light",
+                bgcolor: roleTab === "customer" ? "success.main" : "white",
+                borderColor: "success.main",
+                color: roleTab === "customer" ? "success.contrastText" : "text.primary",
               },
             }}
           >
@@ -467,7 +470,9 @@ export default function EntryGate({
               borderColor: "success.main",
               color: roleTab === "admin" ? "success.contrastText" : "text.primary",
               "&:hover": {
-                bgcolor: roleTab === "admin" ? "success.dark" : "success.light",
+                bgcolor: roleTab === "admin" ? "success.main" : "white",
+                borderColor: "success.main",
+                color: roleTab === "admin" ? "success.contrastText" : "text.primary",
               },
             }}
           >
@@ -485,7 +490,9 @@ export default function EntryGate({
               borderColor: "success.main",
               color: roleTab === "seller" ? "success.contrastText" : "text.primary",
               "&:hover": {
-                bgcolor: roleTab === "seller" ? "success.dark" : "success.light",
+                bgcolor: roleTab === "seller" ? "success.main" : "white",
+                borderColor: "success.main",
+                color: roleTab === "seller" ? "success.contrastText" : "text.primary",
               },
             }}
           >
@@ -544,9 +551,8 @@ export default function EntryGate({
                   autoFocus
                 />
 
-                <TextField
+                <PasswordField
                   fullWidth
-                  type="password"
                   label="Parolingiz"
                   placeholder="Akkaunt ochgandagi parol"
                   value={loginPassword}
@@ -595,9 +601,8 @@ export default function EntryGate({
                   sx={{ mb: 2 }}
                   autoComplete="username"
                 />
-                <TextField
+                <PasswordField
                   fullWidth
-                  type="password"
                   label="Seller paroli"
                   value={sellerPassword}
                   onChange={(event) => {
@@ -650,9 +655,8 @@ export default function EntryGate({
                   sx={{ mb: 2 }}
                 />
 
-                <TextField
+                <PasswordField
                   fullWidth
-                  type="password"
                   label="Parol o‘rnating (kamida 8 ta belgi)"
                   placeholder="Kamida 8 ta belgi"
                   value={regPassword}
@@ -712,9 +716,8 @@ export default function EntryGate({
               autoComplete="username"
             />
 
-            <TextField
+            <PasswordField
               fullWidth
-              type="password"
               label="Admin parol"
               placeholder="Parolni kiriting"
               value={adminPassword}
@@ -763,9 +766,8 @@ export default function EntryGate({
             Xavfsizlik uchun admin123 paroli bilan tizimga kirishni davom
             ettirishdan oldin yangi parol o‘rnating.
           </Alert>
-          <TextField
+          <PasswordField
             fullWidth
-            type="password"
             label="Yangi admin paroli"
             value={newAdminPassword}
             onChange={(event) => {
@@ -775,9 +777,8 @@ export default function EntryGate({
             sx={{ mb: 2 }}
             autoComplete="new-password"
           />
-          <TextField
+          <PasswordField
             fullWidth
-            type="password"
             label="Yangi parolni takrorlang"
             value={confirmAdminPassword}
             onChange={(event) => {
