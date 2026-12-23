@@ -466,7 +466,7 @@ export default function EntryGate({
               py: 1.3,
               borderRadius: 3,
               fontWeight: 800,
-              bgcolor: roleTab === "admin" ? "success.main" : "white",
+              bgcolor: roleTab === "admin" ? "success.main" : "black",
               borderColor: "success.main",
               color: roleTab === "admin" ? "success.contrastText" : "text.primary",
               "&:hover": {
